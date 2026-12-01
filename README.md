@@ -1,8 +1,8 @@
 # GPSAgentTracker
 
-**GPSAgentTracker** is a GPS tracking application built with Python, FastAPI, and SQLite. It provides a web-based dashboard for managing tracking agents, receiving GPS location updates, and viewing location history.
+**GPSAgentTracker** is a Python-based GPS tracking and agent management platform built with FastAPI, SQLAlchemy, and SQLite.
 
-The application is designed to support reliable GPS data collection, including offline operation and automatic synchronization when connectivity returns.
+The application provides GPS location collection, agent management, company authentication, location history, and a browser-based tracking dashboard. It also supports offline GPS data queuing and synchronization when network connectivity returns.
 
 ## Features
 
@@ -10,36 +10,61 @@ The application is designed to support reliable GPS data collection, including o
 - Receive GPS coordinates from registered tracking agents.
 - Record latitude, longitude, accuracy, speed, and heading.
 - Store GPS timestamps and location history.
-- Validate incoming location updates.
-- Prevent duplicate submissions using request IDs.
+- Validate incoming GPS submissions.
+- Prevent duplicate location records using unique request IDs.
+- Track agent activity and last-seen information.
 
 ### Agent Management
 - Register and manage tracking agents.
-- Authenticate GPS submissions using individual device tokens.
-- Protect agent registration with administrator authentication.
-- Associate location records with their respective agents.
+- Assign agents to companies.
+- Authenticate devices using individual bearer tokens.
+- Store hashed device credentials.
+- View agent information and tracking history.
+- Retrieve agent-specific location records.
+
+### Company Accounts
+- Company registration.
+- Company login and logout.
+- Secure session-based authentication.
+- Company-specific agent ownership.
+- Owner and administrator role permissions.
+- Company account status validation.
+- Protected company management endpoints.
+
+### Company Agent Management
+- Register agents under a company account.
+- List company-owned agents.
+- Retrieve individual agent details.
+- View historical agent locations.
+- Filter location history by date and time.
+- Send messages to company agents.
+- Retrieve agent message records.
 
 ### Web Dashboard
-- Browser-based tracking dashboard.
-- View registered agents and their tracking information.
+- Browser-based tracking interface.
 - Display GPS locations on a map.
+- View registered agents.
+- Monitor agent activity.
 - Review historical location records.
-- Filter and navigate location history.
+- Navigate and filter location history.
 
-### Offline Support
-- Store pending GPS readings in the browser using IndexedDB.
-- Automatically retry queued updates when connectivity returns.
-- Preserve queued readings when temporary network errors occur.
-- Avoid silently deleting rejected GPS submissions.
-- Limit the offline queue to prevent unlimited local storage growth.
+### Offline Synchronization
+- Store pending GPS readings in browser IndexedDB.
+- Retry queued submissions when connectivity returns.
+- Preserve pending readings during temporary network failures.
+- Prevent duplicate submissions when requests are retried.
+- Limit offline queue growth.
 
 ### Security
-- Administrator authentication with session-based access.
-- Individual bearer tokens for tracking agents.
-- SHA-256 token hashing for stored device credentials.
+- Administrator authentication.
+- Company session authentication.
+- Individual device bearer tokens.
+- PBKDF2-SHA256 password hashing for company accounts.
+- SHA-256 hashing of stored session and device tokens.
+- Role-based company permissions.
+- Same-origin protection for company write operations.
 - Request validation and timestamp checks.
-- Protection against duplicate GPS submissions.
-- SQLite database with foreign-key support.
+- SQLite foreign-key support.
 
 ## Technology Stack
 
@@ -51,46 +76,35 @@ The application is designed to support reliable GPS data collection, including o
 | ORM | SQLAlchemy |
 | Frontend | HTML, CSS, JavaScript |
 | Offline storage | IndexedDB |
+| API documentation | OpenAPI / Swagger |
+| ASGI server | Uvicorn |
 | Testing | pytest |
-| Server | Uvicorn |
 
 ## Project Structure
 
 ```text
 GPSAgentTracker/
-│
 ├── app/
-│   ├── __init__.py
 │   ├── database.py
 │   ├── main.py
 │   ├── models.py
 │   ├── schemas.py
-│   │
 │   ├── routers/
-│   │   ├── __init__.py
 │   │   ├── agents.py
-│   │   └── auth.py
-│   │
+│   │   ├── auth.py
+│   │   ├── company_auth.py
+│   │   └── company_agents.py
 │   └── static/
-│       ├── device.html
-│       ├── index.html
-│       └── favicon.svg
-│
-├── backups/
-├── data/
-├── scripts/
-│   └── provision_device_token.py
-│
 ├── tests/
-│   ├── conftest.py
-│   └── test_api.py
-│
-├── .env
-├── .gitignore
-├── pytest.ini
+├── scripts/
+├── data/
+├── backups/
 ├── requirements.txt
 ├── requirements-dev.txt
+├── pytest.ini
 ├── run.py
+├── .env
+├── .gitignore
 └── README.md
 ```
 
@@ -99,8 +113,8 @@ GPSAgentTracker/
 - Windows, Linux, or macOS
 - Python 3.11 or newer
 - pip
-- A modern web browser
-- GPS-enabled device for real-world location tracking
+- Modern web browser
+- GPS-enabled device for real-world tracking
 
 ## Installation
 
@@ -119,7 +133,7 @@ Windows PowerShell:
 python -m venv .venv
 ```
 
-Activate it:
+Activate:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -144,48 +158,69 @@ For development and testing:
 python -m pip install -r requirements-dev.txt
 ```
 
-## Running the Application
+### 4. Start the application
 
-Start the application from the project directory:
-
-```bash
+```powershell
 python run.py
 ```
 
-Keep the terminal open while the server is running.
+Keep the terminal open while the application is running.
 
-Open the dashboard in your browser:
+## Access the Application
 
-```text
+Dashboard:
+
 http://127.0.0.1:8000/
-```
 
-Open the interactive API documentation:
+Device interface:
+
+http://127.0.0.1:8000/device
+
+Interactive API documentation:
+
+http://127.0.0.1:8000/docs
+
+Health endpoint:
+
+http://127.0.0.1:8000/api/health
+
+## Company Authentication
+
+Company authentication is available through:
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/company-auth/register` | Register a company and owner |
+| POST | `/api/company-auth/login` | Authenticate a company user |
+| POST | `/api/company-auth/logout` | End the current session |
+| GET | `/api/company-auth/me` | Retrieve the current company account |
+
+Company accounts use secure session cookies. Sessions expire after eight hours.
+
+New company registrations create an owner account. Company agent management supports owner and administrator permissions.
+
+## Company Agent API
+
+Base endpoint:
 
 ```text
-http://127.0.0.1:8000/docs
+/api/company/agents
 ```
 
-If your server uses a different port, use the address configured by the application.
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/company/agents` | Register a company agent |
+| GET | `/api/company/agents` | List company agents |
+| GET | `/api/company/agents/{agent_code}` | Retrieve agent details |
+| GET | `/api/company/agents/{agent_code}/locations` | Retrieve location history |
+| POST | `/api/company/agents/{agent_code}/messages` | Send an agent message |
+| GET | `/api/company/agents/{agent_code}/messages` | Retrieve agent messages |
 
-## Tracking Agent Setup
-
-GPSAgentTracker uses individual authentication tokens for registered tracking agents.
-
-The general setup process is:
-
-1. Start the GPSAgentTracker server.
-2. Authenticate as an administrator.
-3. Register a tracking agent.
-4. Provision its individual device token using the provisioning workflow.
-5. Configure the tracking device with its agent code and token.
-6. Allow the device to submit GPS location updates.
-
-Device tokens should be treated as confidential credentials. Never publish them in source code, screenshots, GitHub repositories, or public documentation.
+Company users can only access agents belonging to their company.
 
 ## GPS Location API
 
-Tracking agents submit location updates through the agent-specific endpoint:
+Tracking devices submit GPS updates through:
 
 ```http
 POST /api/agents/{agent_code}/locations
@@ -197,7 +232,7 @@ Authentication:
 Authorization: Bearer YOUR_DEVICE_TOKEN
 ```
 
-Example request body:
+Example request:
 
 ```json
 {
@@ -211,54 +246,69 @@ Example request body:
 }
 ```
 
-The `client_request_id` is a unique request identifier used to prevent duplicate location records when a device retries an upload.
+The unique `client_request_id` prevents duplicate location records when devices retry submissions.
 
-See the interactive API documentation at `/docs` for the available endpoints and request schemas.
+Device tokens must be kept confidential.
 
-## Running Tests
-
-Run the test suite:
-
-```powershell
-python -m pytest -q
-```
-
-The project includes tests covering API behavior, authentication, agent management, and GPS location submissions.
+For complete request and response schemas, use the interactive API documentation at `/docs`.
 
 ## Database
 
 GPSAgentTracker uses SQLite for persistent application data.
 
-The local database is stored under:
+Default database location:
 
 ```text
 data/gps_agent_tracker.db
 ```
 
-The database uses SQLite WAL mode and foreign-key support.
+The database uses:
+- SQLite WAL mode.
+- Foreign-key support.
+- Persistent agent and company records.
+- Location history.
+- Company authentication sessions.
+- Agent message records.
 
-**Important:** Back up the database before making manual changes or performing database maintenance. Never delete the database files while the application is running.
+Back up the database before performing manual maintenance. Never delete database files while the application is running.
+
+## Running Tests
+
+Run the complete test suite:
+
+```powershell
+python -m pytest -q
+```
+
+Tests cover:
+- GPS API functionality.
+- Authentication.
+- Agent management.
+- Company authentication.
+- Company agent management.
+- Location history.
+- Input validation.
+- Security and authorization.
 
 ## Security Recommendations
 
-Before deploying GPSAgentTracker to a public server:
+Before deploying to a public server:
 
 - Use HTTPS.
 - Configure strong administrator credentials.
-- Keep device tokens private.
-- Protect the `.env` file.
-- Never commit database files or secrets to Git.
-- Restrict access to the server and database backups.
-- Keep Python dependencies updated.
+- Keep company passwords and device tokens private.
+- Protect environment configuration files.
+- Never commit database files or secrets to GitHub.
+- Restrict access to database backups.
+- Keep dependencies updated.
 - Test authentication and authorization before production deployment.
-
-GPS tracking data can be sensitive. Ensure that tracking is performed with appropriate authorization and that users are informed about how their location data is collected and stored.
+- Ensure GPS tracking is performed with appropriate authorization and transparency.
 
 ## Development Status
 
 GPSAgentTracker is under active development.
 
-The project focuses on reliable GPS collection, agent authentication, location history, offline synchronization, and a browser-based management dashboard.
+The project is evolving into a company-oriented GPS tracking and agent management platform, with support for company accounts, agent ownership, location monitoring, offline synchronization, and historical GPS reporting.
 
 Features and interfaces may change as development continues.
 
@@ -268,5 +318,6 @@ No open-source license has been specified yet. All rights reserved unless a lice
 
 ---
 
-**GPSAgentTracker**  
-Python • FastAPI • SQLite • JavaScript
+**GPSAgentTracker**
+
+Python | FastAPI | SQLite | SQLAlchemy | JavaScript
