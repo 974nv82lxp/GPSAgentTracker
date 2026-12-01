@@ -9,6 +9,14 @@
         rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     >
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
+    >
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"
+    >
 
     <style>
         * {
@@ -150,6 +158,44 @@
             background: #202e43;
             border-radius: 8px;
             margin-bottom: 10px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .agent:hover {
+            background: #293b55;
+            border-color: #475569;
+        }
+
+        .agent:focus-visible {
+            outline: 2px solid #60a5fa;
+            outline-offset: 2px;
+        }
+
+        .agent-filters {
+            display: grid;
+            gap: 8px;
+            margin: 0 0 12px;
+        }
+
+        .agent-filters input,
+        .agent-filters select {
+            width: 100%;
+            min-width: 0;
+            padding: 10px;
+            color: #e5e7eb;
+            background: #202e43;
+            border: 1px solid #475569;
+            border-radius: 7px;
+            font: inherit;
+            font-size: 13px;
+        }
+
+        .agent-filter-summary {
+            color: #9ca3af;
+            font-size: 12px;
+            margin: 0 0 12px;
         }
 
         .agent-name {
@@ -228,6 +274,53 @@
             color: #9ca3af;
             font-size: 12px;
         }
+        .gps-map-legend {
+            background: rgba(15, 23, 42, 0.96);
+            color: #e5e7eb;
+            border: 1px solid #475569;
+            border-radius: 9px;
+            padding: 11px 13px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+            font-size: 12px;
+            line-height: 1.8;
+            min-width: 155px;
+        }
+
+        .gps-map-legend-title {
+            font-weight: 800;
+            font-size: 12px;
+            margin-bottom: 5px;
+            color: #ffffff;
+        }
+
+        .gps-map-legend-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+
+        .gps-legend-dot {
+            display: inline-block;
+            width: 11px;
+            height: 11px;
+            border: 1px solid #ffffff;
+            border-radius: 50%;
+            flex: 0 0 11px;
+        }
+
+        .gps-legend-real {
+            background: #38bdf8;
+        }
+
+        .gps-legend-simulated {
+            background: #f59e0b;
+        }
+
+        .gps-legend-offline {
+            background: #9ca3af;
+        }
+
         #map {
             height: calc(100vh - 130px);
             min-height: 450px;
@@ -376,6 +469,68 @@
                 min-height: 350px;
             }
         }
+
+        .agent-message-box {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid #cbd5e1;
+        }
+
+        .agent-message-box textarea {
+            display: block;
+            width: 100%;
+            min-height: 65px;
+            resize: vertical;
+            padding: 8px;
+            border: 1px solid #94a3b8;
+            border-radius: 5px;
+            font: inherit;
+            font-size: 13px;
+        }
+
+        .agent-message-box button {
+            margin-top: 7px;
+            padding: 8px 12px;
+            border: 0;
+            border-radius: 5px;
+            background: #2563eb;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .agent-message-box button:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        .agent-message-status {
+            min-height: 16px;
+            margin: 6px 0;
+            font-size: 12px;
+        }
+
+        .agent-message-history {
+            max-height: 150px;
+            overflow-y: auto;
+            margin-top: 8px;
+            font-size: 12px;
+        }
+
+        .agent-message-entry {
+            padding: 7px;
+            margin-top: 6px;
+            background: #f1f5f9;
+            border-radius: 5px;
+            overflow-wrap: anywhere;
+        }
+
+        .agent-message-entry small {
+            display: block;
+            margin-top: 4px;
+            color: #475569;
+        }
+
     </style>
 </head>
 
@@ -420,6 +575,26 @@
                 <div class="stat-value" id="onlineCount">0</div>
             </div>
 
+            <div class="stat">
+                <div class="stat-label">Stale agents</div>
+                <div class="stat-value" id="staleCount">0</div>
+            </div>
+
+            <div class="stat">
+                <div class="stat-label">Offline agents</div>
+                <div class="stat-value" id="offlineCount">0</div>
+            </div>
+
+            <div class="stat">
+                <div class="stat-label">Real agents</div>
+                <div class="stat-value" id="realCount">0</div>
+            </div>
+
+            <div class="stat">
+                <div class="stat-label">Simulated agents</div>
+                <div class="stat-value" id="simulatedCount">0</div>
+            </div>
+
             <div class="register-panel">
                 <h2>Add new agent</h2>
 
@@ -455,6 +630,36 @@
                 </form>
             </div>
             <h2>Agent list</h2>
+
+            <div class="agent-filters">
+                <input
+                    type="search"
+                    id="agentSearchInput"
+                    placeholder="Search name or agent code..."
+                    aria-label="Search agents by name or agent code"
+                >
+
+                <select id="agentStatusFilter" aria-label="Filter agents by status">
+                    <option value="all">All statuses</option>
+                    <option value="online">Reporting</option>
+                    <option value="stale">Stale</option>
+                    <option value="offline">Offline</option>
+                </select>
+
+                <select id="agentTypeFilter" aria-label="Filter agents by type">
+                    <option value="all">All agent types</option>
+                    <option value="real">Real agents</option>
+                    <option value="simulated">Simulated agents</option>
+                </select>
+            </div>
+
+            <p
+                id="agentFilterSummary"
+                class="agent-filter-summary"
+                role="status"
+                aria-live="polite"
+            >Loading agents...</p>
+
             <div id="agents">
                 <p class="empty">Loading agents...</p>
             </div>
@@ -493,6 +698,7 @@
     </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 
     <script>
         const map = L.map("map").setView([59.9139, 10.7522], 6);
@@ -503,9 +709,48 @@
         }).addTo(map);
 
         const markers = new Map();
+
+        const markersLayer = L.markerClusterGroup({
+            maxClusterRadius: 55,
+            spiderfyOnMaxZoom: true,
+            showCoverageOnHover: false,
+            zoomToBoundsOnClick: true,
+            removeOutsideVisibleBounds: true
+        }).addTo(map);
+
         const historyLayer = L.layerGroup().addTo(map);
+
+        const mapLegend = L.control({ position: "bottomright" });
+
+        mapLegend.onAdd = function () {
+            const div = L.DomUtil.create("div", "gps-map-legend");
+
+            div.innerHTML = `
+                <div class="gps-map-legend-title">Agent map legend</div>
+                <div class="gps-map-legend-row">
+                    <span class="gps-legend-dot gps-legend-real"></span>
+                    Real agent reporting
+                </div>
+                <div class="gps-map-legend-row">
+                    <span class="gps-legend-dot gps-legend-simulated"></span>
+                    Simulated agent reporting
+                </div>
+                <div class="gps-map-legend-row">
+                    <span class="gps-legend-dot gps-legend-offline"></span>
+                    Stale / offline agent
+                </div>
+            `;
+
+            L.DomEvent.disableClickPropagation(div);
+            L.DomEvent.disableScrollPropagation(div);
+
+            return div;
+        };
+
+        mapLegend.addTo(map);
         let isAuthenticated = false;
         let dashboardTimer = null;
+        let messageHistoryTimer = null;
 
         const loginScreen = document.getElementById("loginScreen");
         const dashboardContent = document.getElementById("dashboardContent");
@@ -513,6 +758,67 @@
         const loginMessage = document.getElementById("loginMessage");
         const loginButton = document.getElementById("loginButton");
         const logoutButton = document.getElementById("logoutButton");
+
+        const agentSearchInput = document.getElementById("agentSearchInput");
+        const agentStatusFilter = document.getElementById("agentStatusFilter");
+        const agentTypeFilter = document.getElementById("agentTypeFilter");
+        const agentFilterSummary = document.getElementById("agentFilterSummary");
+
+        function applyAgentFilters() {
+            const search = agentSearchInput.value.trim().toLowerCase();
+            const selectedStatus = agentStatusFilter.value;
+            const selectedType = agentTypeFilter.value;
+
+            const cards = document.querySelectorAll("#agents .agent");
+            let visibleCount = 0;
+
+            for (const card of cards) {
+                const matchesSearch =
+                    !search ||
+                    card.dataset.name.includes(search) ||
+                    card.dataset.code.includes(search);
+
+                const matchesStatus =
+                    selectedStatus === "all" ||
+                    card.dataset.status === selectedStatus;
+
+                const matchesType =
+                    selectedType === "all" ||
+                    card.dataset.type === selectedType;
+
+                const visible =
+                    matchesSearch && matchesStatus && matchesType;
+
+                card.hidden = !visible;
+
+                if (visible) {
+                    visibleCount++;
+                }
+            }
+
+            agentFilterSummary.textContent =
+                `Showing ${visibleCount} of ${cards.length} agents`;
+        }
+
+        function focusAgentOnMap(agentId) {
+            const marker = markers.get(agentId);
+
+            if (!marker || !markersLayer.hasLayer(marker)) {
+                return;
+            }
+
+            markersLayer.zoomToShowLayer(marker, () => {
+                map.setView(
+                    marker.getLatLng(),
+                    Math.max(map.getZoom(), 15)
+                );
+                marker.openPopup();
+            });
+        }
+
+        agentSearchInput.addEventListener("input", applyAgentFilters);
+        agentStatusFilter.addEventListener("change", applyAgentFilters);
+        agentTypeFilter.addEventListener("change", applyAgentFilters);
 
         function showDashboard() {
             isAuthenticated = true;
@@ -1092,6 +1398,192 @@ ${trackPoints}
                 document.getElementById("historyMessage").textContent =
                     "Route cleared. Select an agent to view GPS history.";
             });
+
+        function createAgentIcon(agent, status) {
+            const isSimulated = String(agent.agent_code || "").startsWith("SIM30-");
+
+            let color = isSimulated ? "#f59e0b" : "#38bdf8";
+
+            if (status.className !== "online") {
+                color = "#9ca3af";
+            }
+
+            const label = escapeHtml(agent.agent_code || "Agent");
+
+            return L.divIcon({
+                className: "gps-agent-marker",
+                html: `
+                    <div style="
+                        background: ${color};
+                        color: #0f172a;
+                        border: 2px solid #ffffff;
+                        border-radius: 8px;
+                        padding: 5px 8px;
+                        font-size: 11px;
+                        font-weight: 800;
+                        white-space: nowrap;
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+                    ">${label}</div>
+                `,
+                iconSize: null,
+                iconAnchor: [0, 15]
+            });
+        }
+        async function refreshMessageHistory(agentCode, popupElement) {
+            const historyContainer = popupElement?.querySelector(
+                "[data-message-history]"
+            );
+
+            if (!historyContainer) return;
+
+            try {
+                const response = await fetch(
+                    `/api/agents/${encodeURIComponent(agentCode)}/messages?limit=20`,
+                    { cache: "no-store" }
+                );
+
+                if (response.status === 401) {
+                    historyContainer.textContent = "Administrator session expired.";
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const messages = await response.json();
+
+                // The popup may have closed while the request was running.
+                if (!historyContainer.isConnected) return;
+
+                historyContainer.replaceChildren();
+
+                if (messages.length === 0) {
+                    historyContainer.textContent = "No messages sent yet.";
+                    return;
+                }
+
+                for (const message of messages) {
+                    const entry = document.createElement("div");
+                    entry.className = "agent-message-entry";
+
+                    const body = document.createElement("div");
+                    body.textContent = message.body;
+
+                    const status = document.createElement("small");
+                    status.textContent = message.status === "delivered"
+                        ? "Delivered to device"
+                        : "Pending";
+
+                    const created = document.createElement("small");
+                    const date = new Date(message.created_at);
+                    created.textContent = Number.isNaN(date.getTime())
+                        ? ""
+                        : `Sent: ${date.toLocaleString()}`;
+
+                    entry.appendChild(body);
+                    entry.appendChild(status);
+                    entry.appendChild(created);
+
+                    historyContainer.appendChild(entry);
+                }
+            } catch (error) {
+                if (historyContainer.isConnected) {
+                    historyContainer.textContent =
+                        `Could not load message history: ${error.message}`;
+                }
+            }
+        }
+
+        map.on("popupopen", event => {
+            if (messageHistoryTimer !== null) {
+                clearInterval(messageHistoryTimer);
+                messageHistoryTimer = null;
+            }
+
+            const popupElement = event.popup.getElement();
+            const form = popupElement?.querySelector(".agent-message-form");
+
+            if (!form) return;
+
+            const agentCode = form.dataset.agentCode;
+
+            refreshMessageHistory(agentCode, popupElement);
+
+            messageHistoryTimer = setInterval(() => {
+                if (!event.popup.isOpen()) return;
+
+                refreshMessageHistory(agentCode, popupElement);
+            }, 5000);
+        });
+
+        map.on("popupclose", () => {
+            if (messageHistoryTimer !== null) {
+                clearInterval(messageHistoryTimer);
+                messageHistoryTimer = null;
+            }
+        });
+
+        document.addEventListener("submit", async event => {
+            const form = event.target;
+
+            if (!form.matches(".agent-message-form")) return;
+
+            event.preventDefault();
+
+            const agentCode = form.dataset.agentCode;
+            const textarea = form.elements.message;
+            const button = form.querySelector('button[type="submit"]');
+            const status = form.querySelector("[data-send-status]");
+            const body = textarea.value.trim();
+
+            if (!body) {
+                status.textContent = "Enter a message first.";
+                return;
+            }
+
+            if (body.length > 280) {
+                status.textContent = "Messages cannot exceed 280 characters.";
+                return;
+            }
+
+            button.disabled = true;
+            status.textContent = "Sending...";
+
+            try {
+                const response = await fetch(
+                    `/api/agents/${encodeURIComponent(agentCode)}/messages`,
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({ body })
+                    }
+                );
+
+                const result = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    const detail = Array.isArray(result.detail)
+                        ? result.detail.map(item => item.msg).join("; ")
+                        : (result.detail || `HTTP ${response.status}`);
+
+                    throw new Error(detail);
+                }
+
+                textarea.value = "";
+                status.textContent = "Message sent — Pending delivery.";
+
+                const popupElement = form.closest(".leaflet-popup-content");
+                await refreshMessageHistory(agentCode, popupElement);
+            } catch (error) {
+                status.textContent = `Send failed: ${error.message}`;
+            } finally {
+                button.disabled = false;
+            }
+        });
+
         async function updateDashboard() {
             if (!isAuthenticated) return;
 
@@ -1143,6 +1635,11 @@ ${trackPoints}
                 );
 
                 let reportingCount = 0;
+                let staleCount = 0;
+                let offlineCount = 0;
+                let realCount = 0;
+                let simulatedCount = 0;
+
                 const activeIds = new Set();
 
                 agentContainer.innerHTML = "";
@@ -1150,13 +1647,47 @@ ${trackPoints}
                 for (const result of results) {
                     const { agent, position } = result;
                     const status = getStatus(agent);
+                    const isSimulated = String(agent.agent_code || "").startsWith("SIM30-");
 
                     if (status.className === "online") {
                         reportingCount++;
+                    } else if (status.className === "stale") {
+                        staleCount++;
+                    } else {
+                        offlineCount++;
+                    }
+
+                    if (isSimulated) {
+                        simulatedCount++;
+                    } else {
+                        realCount++;
                     }
 
                     const item = document.createElement("div");
                     item.className = "agent";
+                    item.dataset.name = String(agent.name || "").toLowerCase();
+                    item.dataset.code = String(agent.agent_code || "").toLowerCase();
+                    item.dataset.status = status.className;
+                    item.dataset.type = isSimulated ? "simulated" : "real";
+
+                    item.setAttribute("role", "button");
+                    item.setAttribute("tabindex", "0");
+                    item.setAttribute(
+                        "aria-label",
+                        `Show ${agent.name} (${agent.agent_code}) on map`
+                    );
+                    item.title = "Select to locate this agent on the map";
+
+                    item.addEventListener("click", () => {
+                        focusAgentOnMap(agent.id);
+                    });
+
+                    item.addEventListener("keydown", (event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            focusAgentOnMap(agent.id);
+                        }
+                    });
 
                     item.innerHTML = `
                         <div class="agent-name">${escapeHtml(agent.name)}</div>
@@ -1188,9 +1719,11 @@ ${trackPoints}
 
                     activeIds.add(agent.id);
 
+                    const safeAgentCode = escapeHtml(agent.agent_code);
+
                     const popup = `
                         <strong>${escapeHtml(agent.name)}</strong><br>
-                        Agent code: ${escapeHtml(agent.agent_code)}<br>
+                        Agent code: ${safeAgentCode}<br>
                         Status: ${status.label}<br>
                         Latitude: ${lat}<br>
                         Longitude: ${lng}<br>
@@ -1198,17 +1731,51 @@ ${trackPoints}
                         Speed: ${position.speed ?? "Unknown"}<br>
                         Heading: ${position.heading ?? "Unknown"}°<br>
                         Last GPS position: ${escapeHtml(formatPositionTime(position.recorded_at))}
+
+                        <div class="agent-message-box">
+                            <strong>Send a message</strong>
+                            <form class="agent-message-form"
+                                  data-agent-code="${safeAgentCode}">
+                                <textarea
+                                    name="message"
+                                    maxlength="280"
+                                    rows="3"
+                                    required
+                                    placeholder="Write a short message (max 280 characters)"
+                                    aria-label="Message to agent"
+                                ></textarea>
+                                <button type="submit">Send message</button>
+                                <p class="agent-message-status"
+                                   data-send-status
+                                   role="status"
+                                   aria-live="polite"></p>
+                            </form>
+                            <strong>Message history</strong>
+                            <div class="agent-message-history"
+                                 data-message-history>
+                                Loading messages...
+                            </div>
+                        </div>
                     `;
 
+                    const icon = createAgentIcon(agent, status);
+
                     if (markers.has(agent.id)) {
-                        markers.get(agent.id)
+                        const existingMarker = markers.get(agent.id);
+
+                        existingMarker
                             .setLatLng([lat, lng])
-                            .setPopupContent(popup);
+                            .setIcon(icon);
+
+                        // Do not rebuild an open popup: preserve message drafts.
+                        if (!existingMarker.isPopupOpen()) {
+                            existingMarker.setPopupContent(popup);
+                        }
                     } else {
-                        const marker = L.marker([lat, lng])
-                            .addTo(map)
+                        const marker = L.marker([lat, lng], { icon })
                             .bindPopup(popup);
 
+                        markersLayer.addLayer(marker);
                         markers.set(agent.id, marker);
                     }
                 }
@@ -1216,7 +1783,7 @@ ${trackPoints}
                 // Remove markers for agents without a valid latest position.
                 for (const [id, marker] of markers.entries()) {
                     if (!activeIds.has(id)) {
-                        map.removeLayer(marker);
+                        markersLayer.removeLayer(marker);
                         markers.delete(id);
                     }
                 }
@@ -1227,10 +1794,24 @@ ${trackPoints}
                 document.getElementById("onlineCount").textContent =
                     reportingCount;
 
+                document.getElementById("staleCount").textContent =
+                    staleCount;
+
+                document.getElementById("offlineCount").textContent =
+                    offlineCount;
+
+                document.getElementById("realCount").textContent =
+                    realCount;
+
+                document.getElementById("simulatedCount").textContent =
+                    simulatedCount;
+
                 if (agents.length === 0) {
                     agentContainer.innerHTML =
                         '<p class="empty">No agents registered yet.</p>';
                 }
+
+                applyAgentFilters();
 
                 connection.textContent =
                     "● Connected · Updated " +

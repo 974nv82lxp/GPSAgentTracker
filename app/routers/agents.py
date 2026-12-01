@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Agent, Location
+from app.models import Agent, Location, Message
 from app.routers.auth import require_admin
 from app.schemas import (
     AgentCreate,
@@ -24,6 +24,8 @@ from app.schemas import (
     AgentResponse,
     LocationCreate,
     LocationResponse,
+    MessageCreate,
+    MessageResponse,
 )
 
 
@@ -298,3 +300,113 @@ def get_location_history(
         .limit(limit)
         .all()
     )
+
+@router.post(
+    "/{agent_code}/messages",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED
+)
+def send_agent_message(
+    agent_code: str,
+    payload: MessageCreate,
+    admin_session=Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    agent = db.query(Agent).filter(
+        Agent.agent_code == agent_code
+    ).first()
+
+    if not agent:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Agent not found."
+        )
+
+    message = Message(
+        agent_id=agent.id,
+        body=payload.body,
+        status="pending"
+    )
+
+    db.add(message)
+    db.commit()
+    db.refresh(message)
+
+    return message
+
+
+@router.get(
+    "/{agent_code}/messages",
+    response_model=list[MessageResponse]
+)
+def get_agent_messages(
+    agent_code: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    admin_session=Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    agent = db.query(Agent).filter(
+        Agent.agent_code == agent_code
+    ).first()
+
+    if not agent:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Agent not found."
+        )
+
+    return (
+        db.query(Message)
+        .filter(Message.agent_id == agent.id)
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+@router.get(
+    "/{agent_code}/messages/pending",
+    response_model=list[MessageResponse]
+)
+def get_pending_agent_messages(
+    agent_code: str,
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db)
+):
+    agent = db.query(Agent).filter(
+        Agent.agent_code == agent_code
+    ).first()
+
+    if not agent:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Agent not found."
+        )
+
+    # Authenticate the device against this exact agent.
+    authenticate_agent(agent, authorization)
+
+    messages = (
+        db.query(Message)
+        .filter(
+            Message.agent_id == agent.id,
+            Message.status == "pending"
+        )
+        .order_by(Message.created_at.asc(), Message.id.asc())
+        .all()
+    )
+
+    if messages:
+        # SQLite stores these timestamps as UTC without timezone information.
+        delivered_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        for message in messages:
+            message.status = "delivered"
+            message.delivered_at = delivered_at
+
+        db.commit()
+
+        for message in messages:
+            db.refresh(message)
+
+    return messages

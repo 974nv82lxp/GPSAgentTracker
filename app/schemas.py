@@ -52,3 +52,20 @@ class LocationResponse(BaseModel):
     speed: float | None
     heading: float | None
     recorded_at: datetime
+
+
+class MessageCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    body: str = Field(min_length=1, max_length=280)
+
+
+class MessageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    agent_id: int
+    body: str
+    status: str
+    created_at: datetime
+    delivered_at: datetime | None

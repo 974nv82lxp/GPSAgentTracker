@@ -38,6 +38,12 @@ class Agent(Base):
         cascade="all, delete-orphan"
     )
 
+    messages = relationship(
+        "Message",
+        back_populates="agent",
+        cascade="all, delete-orphan"
+    )
+
 
 class Location(Base):
     __tablename__ = "locations"
@@ -76,6 +82,27 @@ class Location(Base):
     )
 
     agent = relationship("Agent", back_populates="locations")
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    agent_id = Column(
+        Integer,
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    body = Column(String(280), nullable=False)
+    status = Column(String(20), nullable=False, default="pending")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    delivered_at = Column(DateTime(timezone=True), nullable=True)
+
+    agent = relationship("Agent", back_populates="messages")
+
 
 class AdminSession(Base):
     __tablename__ = "admin_sessions"

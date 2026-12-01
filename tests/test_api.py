@@ -560,3 +560,204 @@ def test_location_accepts_old_timestamp(test_environment):
     )
 
     assert response.status_code == 201
+
+def test_admin_can_send_message_to_agent(test_environment):
+    client, _ = test_environment
+
+    assert login(client).status_code == 200
+    registration = register_agent(client, "MSG-001")
+    assert registration.status_code == 201
+
+    response = client.post(
+        "/api/agents/MSG-001/messages",
+        json={"body": "Please check in."}
+    )
+
+    assert response.status_code == 201
+
+    message = response.json()
+    assert message["body"] == "Please check in."
+    assert message["status"] == "pending"
+    assert message["delivered_at"] is None
+
+
+def test_message_admin_routes_require_login(test_environment):
+    client, _ = test_environment
+
+    send_response = client.post(
+        "/api/agents/MSG-001/messages",
+        json={"body": "Test message"}
+    )
+
+    history_response = client.get(
+        "/api/agents/MSG-001/messages"
+    )
+
+    assert send_response.status_code == 401
+    assert history_response.status_code == 401
+
+
+def test_message_body_validation(test_environment):
+    client, _ = test_environment
+
+    assert login(client).status_code == 200
+    registration = register_agent(client, "MSG-002")
+    assert registration.status_code == 201
+
+    empty_response = client.post(
+        "/api/agents/MSG-002/messages",
+        json={"body": "   "}
+    )
+
+    long_response = client.post(
+        "/api/agents/MSG-002/messages",
+        json={"body": "x" * 281}
+    )
+
+    valid_response = client.post(
+        "/api/agents/MSG-002/messages",
+        json={"body": "x" * 280}
+    )
+
+    assert empty_response.status_code == 422
+    assert long_response.status_code == 422
+    assert valid_response.status_code == 201
+    assert len(valid_response.json()["body"]) == 280
+
+
+def test_device_receives_own_messages_and_marks_them_delivered(test_environment):
+    client, _ = test_environment
+
+    assert login(client).status_code == 200
+
+    registration = register_agent(client, "MSG-003")
+    assert registration.status_code == 201
+
+    agent = registration.json()
+    agent_code = agent["agent_code"]
+    device_token = agent["device_token"]
+
+    sent = client.post(
+        f"/api/agents/{agent_code}/messages",
+        json={"body": "Return to base."}
+    )
+
+    assert sent.status_code == 201
+    assert sent.json()["status"] == "pending"
+
+    response = client.get(
+        f"/api/agents/{agent_code}/messages/pending",
+        headers={"Authorization": f"Bearer {device_token}"}
+    )
+
+    assert response.status_code == 200
+    messages = response.json()
+
+    assert len(messages) == 1
+    assert messages[0]["body"] == "Return to base."
+    assert messages[0]["status"] == "delivered"
+    assert messages[0]["delivered_at"] is not None
+
+    # A delivered message must not be returned again.
+    second_response = client.get(
+        f"/api/agents/{agent_code}/messages/pending",
+        headers={"Authorization": f"Bearer {device_token}"}
+    )
+
+    assert second_response.status_code == 200
+    assert second_response.json() == []
+
+
+def test_device_cannot_access_another_agents_messages(test_environment):
+    client, _ = test_environment
+
+    assert login(client).status_code == 200
+
+    first_registration = register_agent(client, "MSG-004")
+    second_registration = register_agent(client, "MSG-005")
+
+    assert first_registration.status_code == 201
+    assert second_registration.status_code == 201
+
+    first_agent = first_registration.json()
+    second_agent = second_registration.json()
+
+    sent = client.post(
+        f"/api/agents/{second_agent['agent_code']}/messages",
+        json={"body": "Private message for second device."}
+    )
+
+    assert sent.status_code == 201
+
+    # The first device's token must not authorize access to the second device.
+    response = client.get(
+        f"/api/agents/{second_agent['agent_code']}/messages/pending",
+        headers={
+            "Authorization": f"Bearer {first_agent['device_token']}"
+        }
+    )
+
+    assert response.status_code == 401
+
+    # The second device can retrieve its own message.
+    own_response = client.get(
+        f"/api/agents/{second_agent['agent_code']}/messages/pending",
+        headers={
+            "Authorization": f"Bearer {second_agent['device_token']}"
+        }
+    )
+
+    assert own_response.status_code == 200
+    assert len(own_response.json()) == 1
+    assert own_response.json()[0]["body"] == "Private message for second device."
+
+
+def test_pending_messages_reject_missing_or_invalid_device_token(test_environment):
+    client, _ = test_environment
+
+    assert login(client).status_code == 200
+    registration = register_agent(client, "MSG-006")
+    assert registration.status_code == 201
+
+    agent_code = registration.json()["agent_code"]
+
+    missing_token = client.get(
+        f"/api/agents/{agent_code}/messages/pending"
+    )
+
+    invalid_token = client.get(
+        f"/api/agents/{agent_code}/messages/pending",
+        headers={"Authorization": "Bearer invalid-device-token"}
+    )
+
+    assert missing_token.status_code == 401
+    assert invalid_token.status_code == 401
+
+
+def test_admin_can_view_message_history(test_environment):
+    client, _ = test_environment
+
+    assert login(client).status_code == 200
+    registration = register_agent(client, "MSG-007")
+    assert registration.status_code == 201
+
+    first = client.post(
+        "/api/agents/MSG-007/messages",
+        json={"body": "First message"}
+    )
+    second = client.post(
+        "/api/agents/MSG-007/messages",
+        json={"body": "Second message"}
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    history = client.get("/api/agents/MSG-007/messages")
+
+    assert history.status_code == 200
+    assert len(history.json()) == 2
+    assert {item["body"] for item in history.json()} == {
+        "First message",
+        "Second message"
+    }

@@ -70,6 +70,25 @@
 
         #status { font-weight: bold; }
         .muted { color: #94a3b8; font-size: 13px; }
+
+        .message-item {
+            margin-top: 10px;
+            padding: 12px;
+            background: #1e293b;
+            border-radius: 7px;
+            overflow-wrap: anywhere;
+        }
+
+        .message-time {
+            display: block;
+            margin-top: 6px;
+            color: #94a3b8;
+            font-size: 12px;
+        }
+
+        #messageStatus {
+            font-weight: bold;
+        }
     </style>
 </head>
 <body>
@@ -110,6 +129,14 @@
             <div>Last sent: <span id="lastSent">-</span></div>
         </div>
 
+        <section class="panel" aria-labelledby="messagesHeading">
+            <h2 id="messagesHeading">Messages from administrator</h2>
+            <div>Status: <span id="messageStatus">Not connected</span></div>
+            <div id="messageList" aria-live="polite">
+                <p class="muted">Messages will appear here while tracking is active.</p>
+            </div>
+        </section>
+
         <p class="muted">
             GPS permission is required. Location is transmitted to the tracking server
             while tracking is active. Keep this page open.
@@ -125,6 +152,8 @@
     const startButton = document.getElementById("startButton");
     const stopButton = document.getElementById("stopButton");
     const statusElement = document.getElementById("status");
+    const messageStatusElement = document.getElementById("messageStatus");
+    const messageListElement = document.getElementById("messageList");
 
     const QUEUE_DB_NAME = "GPSAgentTrackerOfflineQueue";
     const QUEUE_STORE_NAME = "locations";
@@ -132,6 +161,8 @@
 
     let watchId = null;
     let sendTimer = null;
+    let messageTimer = null;
+    let pollingMessages = false;
     let latestPosition = null;
     let sending = false;
     let active = false;
@@ -507,6 +538,77 @@
         }
     }
 
+    async function pollMessages() {
+        if (!active || !activeToken || !navigator.onLine || pollingMessages) {
+            return;
+        }
+
+        pollingMessages = true;
+
+        try {
+            const code = encodeURIComponent(agentCodeInput.value.trim());
+
+            const response = await fetch(
+                `/api/agents/${code}/messages/pending`,
+                {
+                    method: "GET",
+                    headers: {
+                        "Authorization": `Bearer ${activeToken}`
+                    },
+                    cache: "no-store"
+                }
+            );
+
+            if (!active) return;
+
+            if (response.status === 401) {
+                messageStatusElement.textContent = "Device authentication failed.";
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(`Server returned HTTP ${response.status}`);
+            }
+
+            const messages = await response.json();
+
+            if (!active) return;
+
+            for (const message of messages) {
+                const item = document.createElement("article");
+                item.className = "message-item";
+
+                const body = document.createElement("div");
+                body.textContent = message.body;
+
+                const time = document.createElement("span");
+                time.className = "message-time";
+
+                const receivedAt = message.delivered_at || message.created_at;
+                const parsedDate = receivedAt ? new Date(receivedAt) : null;
+
+                time.textContent = parsedDate && !Number.isNaN(parsedDate.getTime())
+                    ? `Received: ${parsedDate.toLocaleString()}`
+                    : "Received";
+
+                item.appendChild(body);
+                item.appendChild(time);
+                messageListElement.appendChild(item);
+            }
+
+            messageStatusElement.textContent = messages.length
+                ? `${messages.length} new message(s) received.`
+                : "Connected — waiting for messages.";
+        } catch (error) {
+            if (active) {
+                messageStatusElement.textContent =
+                    `Message check failed: ${error.message}`;
+            }
+        } finally {
+            pollingMessages = false;
+        }
+    }
+
     function stopTracking(message = "Tracking stopped") {
         active = false;
 
@@ -518,6 +620,11 @@
         if (sendTimer !== null) {
             clearInterval(sendTimer);
             sendTimer = null;
+        }
+
+        if (messageTimer !== null) {
+            clearInterval(messageTimer);
+            messageTimer = null;
         }
 
         latestPosition = null;
@@ -611,13 +718,18 @@
 
         sendTimer = setInterval(flushQueue, 5000);
 
-        // Retry previously saved updates when tracking starts.
+        // Retry previously saved GPS updates when tracking starts.
         flushQueue();
+
+        // Check for administrator messages independently of GPS uploads.
+        pollMessages();
+        messageTimer = setInterval(pollMessages, 5000);
     }
 
     window.addEventListener("online", () => {
         if (active) {
             flushQueue();
+            pollMessages();
         }
     });
 
