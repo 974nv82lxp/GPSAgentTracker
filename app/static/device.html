@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPS Agent Device</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 24px;
+            background: #101827;
+            color: #f1f5f9;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            max-width: 520px;
+            margin: 35px auto;
+            padding: 25px;
+            background: #1e293b;
+            border-radius: 14px;
+        }
+
+        h1 { margin-top: 0; }
+
+        label {
+            display: block;
+            margin: 18px 0 7px;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #475569;
+            border-radius: 7px;
+            background: #0f172a;
+            color: white;
+            font-size: 16px;
+        }
+
+        button {
+            width: 100%;
+            padding: 13px;
+            margin-top: 14px;
+            border: 0;
+            border-radius: 7px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        #startButton { background: #2563eb; color: white; }
+        #stopButton { background: #475569; color: white; }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .panel {
+            margin-top: 20px;
+            padding: 15px;
+            background: #0f172a;
+            border-radius: 8px;
+            line-height: 1.8;
+            overflow-wrap: anywhere;
+        }
+
+        #status { font-weight: bold; }
+        .muted { color: #94a3b8; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <h1>GPS Agent Tracker</h1>
+        <p class="muted">
+            Connect this device to your agent account and share its GPS position.
+        </p>
+
+        <label for="agentCode">Agent code</label>
+        <input
+            id="agentCode"
+            type="text"
+            placeholder="Example: AGENT001"
+            autocomplete="off"
+            spellcheck="false"
+        >
+
+        <label for="deviceToken">Device token</label>
+        <input
+            id="deviceToken"
+            type="password"
+            placeholder="Enter your device token"
+            autocomplete="off"
+            spellcheck="false"
+        >
+
+        <button id="startButton">Start GPS tracking</button>
+        <button id="stopButton" disabled>Stop tracking</button>
+
+        <div class="panel">
+            <div>Status: <span id="status">Not tracking</span></div>
+            <div>Latitude: <span id="latitude">-</span></div>
+            <div>Longitude: <span id="longitude">-</span></div>
+            <div>Accuracy: <span id="accuracy">-</span></div>
+            <div>Speed: <span id="speed">-</span></div>
+            <div>Heading: <span id="heading">-</span></div>
+            <div>Last sent: <span id="lastSent">-</span></div>
+        </div>
+
+        <p class="muted">
+            GPS permission is required. Location is transmitted to the tracking server
+            while tracking is active. Keep this page open.
+        </p>
+        <p class="muted">
+            Your device token is kept in memory while tracking and cleared when stopped.
+        </p>
+    </main>
+
+    <script>
+    const agentCodeInput = document.getElementById("agentCode");
+    const deviceTokenInput = document.getElementById("deviceToken");
+    const startButton = document.getElementById("startButton");
+    const stopButton = document.getElementById("stopButton");
+    const statusElement = document.getElementById("status");
+
+    const QUEUE_DB_NAME = "GPSAgentTrackerOfflineQueue";
+    const QUEUE_STORE_NAME = "locations";
+    const MAX_QUEUED_LOCATIONS = 5000;
+
+    let watchId = null;
+    let sendTimer = null;
+    let latestPosition = null;
+    let sending = false;
+    let active = false;
+    let activeToken = null;
+    let queueDatabasePromise = null;
+
+    function setStatus(message) {
+        statusElement.textContent = message;
+    }
+
+    function displayPosition(position) {
+        const coords = position.coords;
+
+        document.getElementById("latitude").textContent =
+            coords.latitude.toFixed(6);
+
+        document.getElementById("longitude").textContent =
+            coords.longitude.toFixed(6);
+
+        document.getElementById("accuracy").textContent =
+            `${Math.round(coords.accuracy)} m`;
+
+        document.getElementById("speed").textContent =
+            coords.speed === null ? "Unknown" :
+            `${coords.speed.toFixed(2)} m/s`;
+
+        document.getElementById("heading").textContent =
+            coords.heading === null ? "Unknown" :
+            `${Math.round(coords.heading)}°`;
+    }
+
+    function openQueueDatabase() {
+        if (queueDatabasePromise) {
+            return queueDatabasePromise;
+        }
+
+        queueDatabasePromise = new Promise((resolve, reject) => {
+            const request = indexedDB.open(QUEUE_DB_NAME, 1);
+
+            request.onupgradeneeded = () => {
+                const database = request.result;
+
+                if (!database.objectStoreNames.contains(QUEUE_STORE_NAME)) {
+                    const store = database.createObjectStore(
+                        QUEUE_STORE_NAME,
+                        {
+                            keyPath: "id",
+                            autoIncrement: true
+                        }
+                    );
+
+                    store.createIndex("agentCode", "agentCode", {
+                        unique: false
+                    });
+                }
+            };
+
+            request.onsuccess = () => {
+                const database = request.result;
+
+                database.onversionchange = () => {
+                    database.close();
+                    queueDatabasePromise = null;
+                };
+
+                resolve(database);
+            };
+
+            request.onerror = () => {
+                queueDatabasePromise = null;
+                reject(request.error || new Error("Could not open offline storage."));
+            };
+
+            request.onblocked = () => {
+                queueDatabasePromise = null;
+                reject(new Error("Offline storage is blocked by another browser tab."));
+            };
+        });
+
+        return queueDatabasePromise;
+    }
+
+    async function enqueueLocation(agentCode, payload) {
+        const database = await openQueueDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(
+                QUEUE_STORE_NAME,
+                "readwrite"
+            );
+
+            const store = transaction.objectStore(QUEUE_STORE_NAME);
+            const countRequest = store.count();
+
+            let accepted = false;
+
+            countRequest.onsuccess = () => {
+                if (countRequest.result >= MAX_QUEUED_LOCATIONS) {
+                    return;
+                }
+
+                store.add({
+                    agentCode,
+                    payload,
+                    queuedAt: Date.now()
+                });
+
+                accepted = true;
+            };
+
+            transaction.oncomplete = () => {
+                resolve({ accepted });
+            };
+
+            transaction.onerror = () => {
+                reject(transaction.error || new Error("Could not save GPS update."));
+            };
+
+            transaction.onabort = () => {
+                reject(transaction.error || new Error("GPS queue transaction was aborted."));
+            };
+        });
+    }
+
+    async function getOldestQueuedLocation(agentCode) {
+        const database = await openQueueDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(
+                QUEUE_STORE_NAME,
+                "readonly"
+            );
+
+            const index = transaction
+                .objectStore(QUEUE_STORE_NAME)
+                .index("agentCode");
+
+            const request = index.openCursor(
+                IDBKeyRange.only(agentCode),
+                "next"
+            );
+
+            request.onsuccess = () => {
+                const cursor = request.result;
+                resolve(cursor ? cursor.value : null);
+            };
+
+            request.onerror = () => {
+                reject(request.error || new Error("Could not read GPS queue."));
+            };
+        });
+    }
+
+    async function deleteQueuedLocation(id) {
+        const database = await openQueueDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(
+                QUEUE_STORE_NAME,
+                "readwrite"
+            );
+
+            transaction.objectStore(QUEUE_STORE_NAME).delete(id);
+
+            transaction.oncomplete = () => resolve();
+
+            transaction.onerror = () => {
+                reject(transaction.error || new Error("Could not remove uploaded GPS update."));
+            };
+
+            transaction.onabort = () => {
+                reject(transaction.error || new Error("Queue deletion was aborted."));
+            };
+        });
+    }
+
+    async function updateQueuedLocation(queued) {
+        const database = await openQueueDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(
+                QUEUE_STORE_NAME,
+                "readwrite"
+            );
+
+            transaction.objectStore(QUEUE_STORE_NAME).put(queued);
+
+            transaction.oncomplete = () => resolve();
+
+            transaction.onerror = () => {
+                reject(transaction.error || new Error("Could not update queued GPS update."));
+            };
+
+            transaction.onabort = () => {
+                reject(transaction.error || new Error("Queue update was aborted."));
+            };
+        });
+    }
+    async function getPendingLocationCount(agentCode) {
+        const database = await openQueueDatabase();
+
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(
+                QUEUE_STORE_NAME,
+                "readonly"
+            );
+
+            const index = transaction
+                .objectStore(QUEUE_STORE_NAME)
+                .index("agentCode");
+
+            const request = index.count(IDBKeyRange.only(agentCode));
+
+            request.onsuccess = () => resolve(request.result);
+
+            request.onerror = () => {
+                reject(request.error || new Error("Could not count pending GPS updates."));
+            };
+        });
+    }
+
+    async function queueCurrentPosition(position) {
+        if (!active) {
+            return;
+        }
+
+        const code = agentCodeInput.value.trim();
+        const coords = position.coords;
+
+        const payload = {
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            accuracy: coords.accuracy,
+            speed: coords.speed,
+            heading: coords.heading,
+            recorded_at: new Date(position.timestamp).toISOString(),
+            client_request_id: crypto.randomUUID()
+        };
+
+        try {
+            const result = await enqueueLocation(code, payload);
+
+            if (!result.accepted) {
+                setStatus(
+                    "GPS queue is full. Existing queued readings were preserved, but this newest reading was not saved. Upload pending readings before continuing."
+                );
+                return;
+            }
+
+            await flushQueue();
+        } catch (error) {
+            setStatus(`Local storage error: ${error.message}`);
+        }
+    }
+
+    async function flushQueue() {
+        if (!active || !activeToken || sending || !navigator.onLine) {
+            return;
+        }
+
+        sending = true;
+
+        const code = agentCodeInput.value.trim();
+        let uploaded = 0;
+        let lastUploadedId = null;
+        let permanentError = null;
+        let temporaryError = null;
+
+        try {
+            while (active && activeToken && navigator.onLine) {
+                const queued = await getOldestQueuedLocation(code);
+
+                if (!queued) {
+                    break;
+                }
+
+                if (!queued.payload.client_request_id) {
+                    queued.payload.client_request_id = crypto.randomUUID();
+
+                    await updateQueuedLocation(queued);
+                }
+
+                let response;
+
+                try {
+                    response = await fetch(
+                        `/api/agents/${encodeURIComponent(code)}/locations`,
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Authorization": `Bearer ${activeToken}`
+                            },
+                            body: JSON.stringify(queued.payload)
+                        }
+                    );
+                } catch (error) {
+                    temporaryError = "Network unavailable. GPS updates are waiting to upload.";
+                    break;
+                }
+
+                if (response.status === 401) {
+                    stopTracking(
+                        "Authentication failed. Check your agent code and device token. Queued updates remain saved."
+                    );
+                    return;
+                }
+
+                if (
+                    response.status === 408 ||
+                    response.status === 429 ||
+                    response.status >= 500
+                ) {
+                    temporaryError =
+                        `Server temporarily unavailable (${response.status}). GPS updates remain queued.`;
+                    break;
+                }
+
+                if (!response.ok) {
+                    const result = await response.json().catch(() => ({}));
+
+                    permanentError =
+                        result.detail ||
+                        `GPS update rejected by server (${response.status}).`;
+
+                    break;
+                }
+
+                const result = await response.json().catch(() => ({}));
+
+                await deleteQueuedLocation(queued.id);
+
+                uploaded++;
+                lastUploadedId = result.id || null;
+
+                document.getElementById("lastSent").textContent =
+                    new Date().toLocaleTimeString();
+            }
+
+            if (!active) {
+                return;
+            }
+
+            const pending = await getPendingLocationCount(code);
+
+            if (temporaryError) {
+                setStatus(
+                    `${temporaryError} Pending updates: ${pending}.`
+                );
+            } else if (permanentError) {
+                setStatus(
+                    `A queued GPS update was rejected: ${permanentError} Pending: ${pending}.`
+                );
+            } else if (uploaded > 0) {
+                const idText = lastUploadedId
+                    ? ` Last ID: ${lastUploadedId}.`
+                    : "";
+
+                setStatus(
+                    `${uploaded} GPS update(s) uploaded successfully. Pending: ${pending}.${idText}`
+                );
+            } else if (pending > 0) {
+                setStatus(
+                    `${pending} GPS update(s) waiting to upload.`
+                );
+            }
+        } catch (error) {
+            if (active) {
+                setStatus(`Queue error: ${error.message}`);
+            }
+        } finally {
+            sending = false;
+        }
+    }
+
+    function stopTracking(message = "Tracking stopped") {
+        active = false;
+
+        if (watchId !== null) {
+            navigator.geolocation.clearWatch(watchId);
+            watchId = null;
+        }
+
+        if (sendTimer !== null) {
+            clearInterval(sendTimer);
+            sendTimer = null;
+        }
+
+        latestPosition = null;
+        activeToken = null;
+        deviceTokenInput.value = "";
+
+        agentCodeInput.disabled = false;
+        deviceTokenInput.disabled = false;
+        startButton.disabled = false;
+        stopButton.disabled = true;
+
+        setStatus(message);
+    }
+
+    async function startTracking() {
+        const code = agentCodeInput.value.trim();
+        const token = deviceTokenInput.value.trim();
+
+        if (!code) {
+            setStatus("Enter an agent code first.");
+            return;
+        }
+
+        if (!/^[A-Za-z0-9_-]{3,64}$/.test(code)) {
+            setStatus("Invalid agent code format.");
+            return;
+        }
+
+        if (!token) {
+            setStatus("Enter your device token first.");
+            return;
+        }
+
+        if (!navigator.geolocation) {
+            setStatus("This browser does not support GPS.");
+            return;
+        }
+
+        if (!window.isSecureContext) {
+            setStatus("GPS requires HTTPS or localhost.");
+            return;
+        }
+
+        if (!window.indexedDB) {
+            setStatus("This browser does not support offline GPS storage.");
+            return;
+        }
+
+        try {
+            await openQueueDatabase();
+        } catch (error) {
+            setStatus(`Cannot start tracking: ${error.message}`);
+            return;
+        }
+
+        activeToken = token;
+        active = true;
+
+        agentCodeInput.disabled = true;
+        deviceTokenInput.disabled = true;
+        startButton.disabled = true;
+        stopButton.disabled = false;
+
+        setStatus("Waiting for GPS permission and position...");
+
+        watchId = navigator.geolocation.watchPosition(
+            position => {
+                if (!active) return;
+
+                latestPosition = position;
+                displayPosition(position);
+                queueCurrentPosition(position);
+            },
+            error => {
+                if (!active) return;
+
+                const messages = {
+                    1: "GPS permission denied.",
+                    2: "GPS position unavailable.",
+                    3: "GPS request timed out."
+                };
+
+                setStatus(messages[error.code] || error.message);
+            },
+            {
+                enableHighAccuracy: true,
+                maximumAge: 0,
+                timeout: 20000
+            }
+        );
+
+        sendTimer = setInterval(flushQueue, 5000);
+
+        // Retry previously saved updates when tracking starts.
+        flushQueue();
+    }
+
+    window.addEventListener("online", () => {
+        if (active) {
+            flushQueue();
+        }
+    });
+
+    startButton.addEventListener("click", startTracking);
+    stopButton.addEventListener("click", () => stopTracking());
+</script>
+</body>
+</html>

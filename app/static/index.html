@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPS Agent Tracker</title>
+
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    >
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #101827;
+            color: #e5e7eb;
+        }
+
+        header {
+            padding: 20px 28px;
+            background: #172235;
+            border-bottom: 1px solid #29364a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 22px;
+        }
+
+        header p {
+            margin: 6px 0 0;
+            color: #9ca3af;
+            font-size: 13px;
+        }
+
+        .connection {
+            color: #86efac;
+            font-size: 13px;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            min-height: calc(100vh - 85px);
+        }
+
+        aside {
+            padding: 20px;
+            background: #172235;
+            border-right: 1px solid #29364a;
+        }
+
+        .stat {
+            padding: 16px;
+            background: #202e43;
+            border-radius: 9px;
+            margin-bottom: 20px;
+        }
+
+        .stat-label {
+            color: #9ca3af;
+            font-size: 13px;
+        }
+
+        .stat-value {
+            font-size: 30px;
+            font-weight: bold;
+            margin-top: 8px;
+        }
+
+        h2 {
+            font-size: 16px;
+            margin: 24px 0 14px;
+        }
+
+        .register-panel {
+            padding: 16px;
+            background: #202e43;
+            border: 1px solid #33445e;
+            border-radius: 9px;
+            margin-bottom: 22px;
+        }
+
+        .register-panel h2 {
+            margin: 0 0 14px;
+        }
+
+        .register-panel label {
+            display: block;
+            margin: 12px 0 6px;
+            color: #cbd5e1;
+            font-size: 12px;
+        }
+
+        .register-panel input {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            background: #101827;
+            color: #e5e7eb;
+            font-size: 14px;
+        }
+
+        .register-panel input:focus {
+            outline: 2px solid #60a5fa;
+            border-color: #60a5fa;
+        }
+
+        .register-panel button {
+            width: 100%;
+            margin-top: 15px;
+            padding: 11px;
+            border: 0;
+            border-radius: 6px;
+            background: #2563eb;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .register-panel button:hover {
+            background: #1d4ed8;
+        }
+
+        .register-panel button:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        .form-message {
+            min-height: 18px;
+            margin: 12px 0 0;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .agent {
+            padding: 13px;
+            background: #202e43;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+
+        .agent-name {
+            font-weight: bold;
+        }
+
+        .agent-code {
+            color: #9ca3af;
+            font-size: 12px;
+            margin-top: 5px;
+        }
+
+        .agent-status {
+            font-size: 12px;
+            margin-top: 9px;
+        }
+
+        .online {
+            color: #86efac;
+        }
+
+        .stale {
+            color: #fbbf24;
+        }
+
+        .offline {
+            color: #fca5a5;
+        }
+
+        main {
+            padding: 20px;
+            min-width: 0;
+        }
+
+        .history-toolbar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 14px;
+            padding: 12px;
+            background: #172235;
+            border: 1px solid #33445e;
+            border-radius: 8px;
+        }
+
+        .history-toolbar label {
+            font-size: 13px;
+            color: #cbd5e1;
+        }
+
+        .history-toolbar select,
+    .history-toolbar input,
+    .history-toolbar button {
+            padding: 9px 11px;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            background: #202e43;
+            color: #e5e7eb;
+        }
+
+        .history-toolbar button {
+            cursor: pointer;
+            background: #2563eb;
+            border: 0;
+            font-weight: bold;
+        }
+
+        .history-toolbar button.clear-route {
+            background: #475569;
+        }
+
+        #historyMessage {
+            width: 100%;
+            margin: 0;
+            color: #9ca3af;
+            font-size: 12px;
+        }
+        #map {
+            height: calc(100vh - 130px);
+            min-height: 450px;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .empty {
+            color: #9ca3af;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .login-screen {
+            max-width: 460px;
+            margin: 70px auto;
+            padding: 24px;
+            background: #172235;
+            border: 1px solid #33445e;
+            border-radius: 12px;
+        }
+
+        .login-screen h2 {
+            margin: 0 0 10px;
+            font-size: 22px;
+        }
+
+        .login-screen p {
+            color: #9ca3af;
+            line-height: 1.5;
+        }
+
+        .login-screen label {
+            display: block;
+            margin: 16px 0 6px;
+            color: #cbd5e1;
+            font-size: 13px;
+        }
+
+        .login-screen input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            background: #101827;
+            color: #e5e7eb;
+            font-size: 15px;
+        }
+
+        .login-screen button,
+        #logoutButton {
+            padding: 10px 14px;
+            border: 0;
+            border-radius: 6px;
+            background: #2563eb;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .login-screen button {
+            width: 100%;
+            margin-top: 16px;
+        }
+
+        .login-screen button:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        #loginMessage {
+            min-height: 20px;
+            font-size: 13px;
+        }
+
+        #logoutButton {
+            display: none;
+        }
+
+        .token-notice {
+            overflow-wrap: anywhere;
+            padding: 10px;
+            border: 1px solid #92400e;
+            border-radius: 6px;
+            background: #422006;
+            color: #fde68a;
+            white-space: pre-wrap;
+        }
+
+        @media (max-width: 800px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+
+            aside {
+                border-right: 0;
+                border-bottom: 1px solid #29364a;
+            }
+
+            .history-toolbar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 14px;
+            padding: 12px;
+            background: #172235;
+            border: 1px solid #33445e;
+            border-radius: 8px;
+        }
+
+        .history-toolbar label {
+            font-size: 13px;
+            color: #cbd5e1;
+        }
+
+        .history-toolbar select,
+    .history-toolbar input,
+    .history-toolbar button {
+            padding: 9px 11px;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            background: #202e43;
+            color: #e5e7eb;
+        }
+
+        .history-toolbar button {
+            cursor: pointer;
+            background: #2563eb;
+            border: 0;
+            font-weight: bold;
+        }
+
+        .history-toolbar button.clear-route {
+            background: #475569;
+        }
+
+        #historyMessage {
+            width: 100%;
+            margin: 0;
+            color: #9ca3af;
+            font-size: 12px;
+        }
+        #map {
+                height: 60vh;
+                min-height: 350px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <div>
+            <h1>GPS Agent Tracker</h1>
+            <p>Live agent monitoring dashboard</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div class="connection" id="connection">Not logged in</div>
+            <button id="logoutButton" type="button">Log out</button>
+        </div>
+    </header>
+
+    <section class="login-screen" id="loginScreen">
+        <h2>Administrator login</h2>
+        <p>Sign in to access agent information and GPS monitoring.</p>
+        <form id="loginForm">
+            <label for="adminPassword">Administrator password</label>
+            <input
+                id="adminPassword"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+            >
+            <button id="loginButton" type="submit">Log in</button>
+            <p id="loginMessage" role="status" aria-live="polite"></p>
+        </form>
+    </section>
+
+    <div class="layout" id="dashboardContent" style="display:none">
+        <aside>
+            <div class="stat">
+                <div class="stat-label">Registered agents</div>
+                <div class="stat-value" id="agentCount">0</div>
+            </div>
+
+            <div class="stat">
+                <div class="stat-label">Agents reporting recently</div>
+                <div class="stat-value" id="onlineCount">0</div>
+            </div>
+
+            <div class="register-panel">
+                <h2>Add new agent</h2>
+
+                <form id="registerAgentForm">
+                    <label for="agentNameInput">Agent name</label>
+                    <input
+                        id="agentNameInput"
+                        name="name"
+                        type="text"
+                        minlength="1"
+                        maxlength="120"
+                        required
+                        placeholder="Example: Field Agent 2"
+                    >
+
+                    <label for="agentCodeInput">Agent code</label>
+                    <input
+                        id="agentCodeInput"
+                        name="agent_code"
+                        type="text"
+                        minlength="3"
+                        maxlength="64"
+                        pattern="[A-Za-z0-9_-]+"
+                        required
+                        placeholder="Example: AGENT002"
+                    >
+
+                    <button id="registerAgentButton" type="submit">
+                        Register agent
+                    </button>
+
+                    <p id="registerMessage" class="form-message" role="status" aria-live="polite"></p>
+                </form>
+            </div>
+            <h2>Agent list</h2>
+            <div id="agents">
+                <p class="empty">Loading agents...</p>
+            </div>
+        </aside>
+
+                <main>
+            <div class="history-toolbar">
+                <label for="historyAgentSelect">Agent:</label>
+                <select id="historyAgentSelect">
+                    <option value="">Select an agent</option>
+                </select>
+
+                <label for="historyLimitSelect">Positions:</label>
+                <select id="historyLimitSelect">
+                    <option value="50">50</option>
+                    <option value="100" selected>100</option>
+                    <option value="250">250</option>
+                    <option value="500">500</option>
+                </select>
+
+                <label for="historyStartDate">From:</label>
+                <input id="historyStartDate" type="datetime-local" step="60">
+
+                <label for="historyEndDate">To:</label>
+                <input id="historyEndDate" type="datetime-local" step="60">
+
+                <button id="showRouteButton" type="button">Show route</button>
+                <button id="clearRouteButton" class="clear-route" type="button">Clear route</button>
+                <button id="exportGpxButton" type="button">Export GPX</button>
+                <button id="exportCsvButton" type="button">Export CSV</button>
+                <p id="historyMessage" role="status" aria-live="polite">Select an agent to view GPS history.</p>
+            </div>
+
+            <div id="map"></div>
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        const map = L.map("map").setView([59.9139, 10.7522], 6);
+
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(map);
+
+        const markers = new Map();
+        const historyLayer = L.layerGroup().addTo(map);
+        let isAuthenticated = false;
+        let dashboardTimer = null;
+
+        const loginScreen = document.getElementById("loginScreen");
+        const dashboardContent = document.getElementById("dashboardContent");
+        const loginForm = document.getElementById("loginForm");
+        const loginMessage = document.getElementById("loginMessage");
+        const loginButton = document.getElementById("loginButton");
+        const logoutButton = document.getElementById("logoutButton");
+
+        function showDashboard() {
+            isAuthenticated = true;
+            loginScreen.style.display = "none";
+            dashboardContent.style.display = "grid";
+            logoutButton.style.display = "inline-block";
+            map.invalidateSize();
+
+            if (!dashboardTimer) {
+                updateDashboard();
+                dashboardTimer = setInterval(updateDashboard, 5000);
+            }
+        }
+
+        function showLogin(message = "") {
+            isAuthenticated = false;
+            historyLayer.clearLayers();
+            loginScreen.style.display = "block";
+            dashboardContent.style.display = "none";
+            logoutButton.style.display = "none";
+            loginMessage.textContent = message;
+            loginMessage.style.color = "#fca5a5";
+
+            if (dashboardTimer) {
+                clearInterval(dashboardTimer);
+                dashboardTimer = null;
+            }
+        }
+
+        loginForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            loginMessage.textContent = "";
+            loginButton.disabled = true;
+            loginButton.textContent = "Logging in...";
+
+            const password = document.getElementById("adminPassword").value;
+
+            try {
+                const response = await fetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ password })
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    throw new Error(data.detail || "Login failed.");
+                }
+
+                document.getElementById("adminPassword").value = "";
+                loginMessage.textContent = "";
+                document.getElementById("connection").textContent = "Authenticated";
+                document.getElementById("connection").style.color = "#86efac";
+                showDashboard();
+            } catch (error) {
+                loginMessage.textContent = error.message || "Login failed.";
+                loginMessage.style.color = "#fca5a5";
+            } finally {
+                loginButton.disabled = false;
+                loginButton.textContent = "Log in";
+            }
+        });
+
+        logoutButton.addEventListener("click", async () => {
+            try {
+                await fetch("/api/auth/logout", { method: "POST" });
+            } finally {
+                showLogin("You have been logged out.");
+                document.getElementById("connection").textContent = "Not logged in";
+                document.getElementById("connection").style.color = "#9ca3af";
+            }
+        });
+
+        async function checkExistingSession() {
+            try {
+                const response = await fetch("/api/auth/me");
+
+                if (response.ok) {
+                    showDashboard();
+                } else {
+                    showLogin();
+                }
+            } catch {
+                showLogin("Could not connect to the server.");
+            }
+        }
+
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, character => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            })[character]);
+        }
+
+        function parseApiDate(value) {
+            if (!value) return null;
+
+            let normalized = String(value);
+
+            if (!/(Z|[+-]\d{2}:\d{2})$/i.test(normalized)) {
+                normalized += "Z";
+            }
+
+            const date = new Date(normalized);
+            return Number.isNaN(date.getTime()) ? null : date;
+        }
+
+        function formatPositionTime(value) {
+            const date = parseApiDate(value);
+
+            return date
+                ? date.toLocaleString()
+                : "Unknown";
+        }
+
+        function getStatus(agent) {
+            const lastSeen = parseApiDate(agent.last_seen);
+
+            if (!lastSeen) {
+                return {
+                    label: "No GPS report",
+                    className: "offline"
+                };
+            }
+
+            const age = Date.now() - lastSeen.getTime();
+
+            if (age <= 30000 && age >= 0) {
+                return {
+                    label: "Reporting",
+                    className: "online"
+                };
+            }
+
+            if (age <= 120000 && age >= 0) {
+                return {
+                    label: "Last seen recently",
+                    className: "stale"
+                };
+            }
+
+            return {
+                label: "Not reporting",
+                className: "offline"
+            };
+        }
+
+        const registerForm = document.getElementById("registerAgentForm");
+
+        registerForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const button = document.getElementById("registerAgentButton");
+            const message = document.getElementById("registerMessage");
+
+            const name = document.getElementById("agentNameInput").value.trim();
+            const agentCode = document.getElementById("agentCodeInput").value.trim();
+
+            message.textContent = "";
+            message.style.color = "#fca5a5";
+
+            button.disabled = true;
+            button.textContent = "Registering...";
+
+            try {
+                const response = await fetch("/api/agents", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        name: name,
+                        agent_code: agentCode
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    const errorMessage = Array.isArray(data.detail)
+                        ? data.detail.map(item => item.msg).join("; ")
+                        : (data.detail || "Registration failed.");
+
+                    throw new Error(errorMessage);
+                }
+
+                message.style.color = "#86efac";
+
+                if (data.device_token) {
+                    message.textContent =
+                        "Agent registered. SAVE THIS DEVICE TOKEN NOW — it will only be shown once:\n" +
+                        data.device_token;
+                    message.classList.add("token-notice");
+                } else {
+                    message.textContent = "Agent registered successfully.";
+                }
+
+                registerForm.reset();
+
+                await updateDashboard();
+
+            } catch (error) {
+                message.style.color = "#fca5a5";
+                message.textContent = error.message || "Could not register agent.";
+            } finally {
+                button.disabled = false;
+                button.textContent = "Register agent";
+            }
+        });
+        function populateHistoryAgentSelect(agents) {
+            const select = document.getElementById("historyAgentSelect");
+            const previousValue = select.value;
+            const currentOptions = Array.from(select.options)
+                .slice(1)
+                .map(option => option.value);
+
+            const newCodes = agents.map(agent => agent.agent_code);
+
+            if (
+                currentOptions.length === newCodes.length &&
+                currentOptions.every((code, index) => code === newCodes[index])
+            ) {
+                return;
+            }
+
+            select.innerHTML = '<option value="">Select an agent</option>';
+
+            for (const agent of agents) {
+                const option = document.createElement("option");
+                option.value = agent.agent_code;
+                option.textContent = `${agent.name} (${agent.agent_code})`;
+                select.appendChild(option);
+            }
+
+            if (newCodes.includes(previousValue)) {
+                select.value = previousValue;
+            }
+        }
+
+        async function showAgentRoute() {
+            const agentCode = document.getElementById("historyAgentSelect").value;
+            const limit = document.getElementById("historyLimitSelect").value;
+            const startValue = document.getElementById("historyStartDate").value;
+            const endValue = document.getElementById("historyEndDate").value;
+            const message = document.getElementById("historyMessage");
+            const button = document.getElementById("showRouteButton");
+
+            if (!agentCode) {
+                message.textContent = "Please select an agent first.";
+                return;
+            }
+
+            const startDate = startValue ? new Date(startValue) : null;
+            const endDate = endValue ? new Date(endValue) : null;
+
+            if (
+                startDate &&
+                endDate &&
+                startDate.getTime() > endDate.getTime()
+            ) {
+                message.textContent = "The start date/time must be earlier than or equal to the end date/time.";
+                return;
+            }
+
+            const parameters = new URLSearchParams();
+            parameters.set("limit", limit);
+
+            if (startDate) {
+                parameters.set("start", startDate.toISOString());
+            }
+
+            if (endDate) {
+                parameters.set("end", endDate.toISOString());
+            }
+
+            button.disabled = true;
+            message.textContent = "Loading GPS history...";
+            historyLayer.clearLayers();
+
+            try {
+                const response = await fetch(
+                    `/api/agents/${encodeURIComponent(agentCode)}/locations?${parameters.toString()}`
+                );
+
+                if (response.status === 401) {
+                    showLogin("Your administrator session expired. Please log in again.");
+                    return;
+                }
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(
+                        errorData.detail || "Could not load GPS history."
+                    );
+                }
+
+                const history = await response.json();
+
+                const positions = history
+                    .map(position => ({
+                        latitude: Number(position.latitude),
+                        longitude: Number(position.longitude),
+                        recorded_at: position.recorded_at
+                    }))
+                    .filter(position =>
+                        Number.isFinite(position.latitude) &&
+                        Number.isFinite(position.longitude) &&
+                        position.latitude >= -90 &&
+                        position.latitude <= 90 &&
+                        position.longitude >= -180 &&
+                        position.longitude <= 180
+                    )
+                    .reverse();
+
+                if (positions.length === 0) {
+                    message.textContent = "No GPS positions were found for the selected agent and time period.";
+                    return;
+                }
+
+                const routePoints = positions.map(position => [
+                    position.latitude,
+                    position.longitude
+                ]);
+
+                if (routePoints.length > 1) {
+                    L.polyline(routePoints, {
+                        color: "#38bdf8",
+                        weight: 4,
+                        opacity: 0.85
+                    }).addTo(historyLayer);
+                }
+
+                const first = positions[0];
+                const last = positions[positions.length - 1];
+
+                L.circleMarker(routePoints[0], {
+                    radius: 8,
+                    color: "#ffffff",
+                    weight: 2,
+                    fillColor: "#22c55e",
+                    fillOpacity: 1
+                })
+                .bindPopup("Route start<br>" + escapeHtml(formatPositionTime(first.recorded_at)))
+                .addTo(historyLayer);
+
+                L.circleMarker(routePoints[routePoints.length - 1], {
+                    radius: 9,
+                    color: "#ffffff",
+                    weight: 2,
+                    fillColor: "#ef4444",
+                    fillOpacity: 1
+                })
+                .bindPopup("Latest recorded position<br>" + escapeHtml(formatPositionTime(last.recorded_at)))
+                .addTo(historyLayer);
+
+                map.fitBounds(L.latLngBounds(routePoints), {
+                    padding: [35, 35],
+                    maxZoom: 16
+                });
+
+                message.textContent =
+                    `Loaded ${positions.length} GPS position(s). Route is shown oldest to newest.`;
+
+            } catch (error) {
+                message.textContent = error.message || "Could not display route.";
+                console.error("Route history error:", error);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        function buildHistoryRequest() {
+            const agentCode = document.getElementById("historyAgentSelect").value;
+            const limit = document.getElementById("historyLimitSelect").value;
+            const startValue = document.getElementById("historyStartDate").value;
+            const endValue = document.getElementById("historyEndDate").value;
+            const message = document.getElementById("historyMessage");
+
+            if (!agentCode) {
+                message.textContent = "Please select an agent first.";
+                return null;
+            }
+
+            const startDate = startValue ? new Date(startValue) : null;
+            const endDate = endValue ? new Date(endValue) : null;
+
+            if (
+                (startDate && Number.isNaN(startDate.getTime())) ||
+                (endDate && Number.isNaN(endDate.getTime()))
+            ) {
+                message.textContent = "Please enter valid dates.";
+                return null;
+            }
+
+            if (
+                startDate &&
+                endDate &&
+                startDate.getTime() > endDate.getTime()
+            ) {
+                message.textContent =
+                    "The start date/time must be earlier than or equal to the end date/time.";
+                return null;
+            }
+
+            const parameters = new URLSearchParams();
+            parameters.set("limit", limit);
+
+            if (startDate) {
+                parameters.set("start", startDate.toISOString());
+            }
+
+            if (endDate) {
+                parameters.set("end", endDate.toISOString());
+            }
+
+            return { agentCode, parameters };
+        }
+
+        async function exportGpsHistory(format) {
+            const request = buildHistoryRequest();
+
+            if (!request) {
+                return;
+            }
+
+            const message = document.getElementById("historyMessage");
+            const gpxButton = document.getElementById("exportGpxButton");
+            const csvButton = document.getElementById("exportCsvButton");
+
+            gpxButton.disabled = true;
+            csvButton.disabled = true;
+            message.textContent = "Preparing GPS export...";
+
+            try {
+                const response = await fetch(
+                    `/api/agents/${encodeURIComponent(request.agentCode)}/locations?${request.parameters.toString()}`
+                );
+
+                if (response.status === 401) {
+                    showLogin("Your administrator session expired. Please log in again.");
+                    return;
+                }
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.detail || "Could not export GPS history.");
+                }
+
+                const history = await response.json();
+
+                const positions = history
+                    .map(position => ({
+                        latitude: Number(position.latitude),
+                        longitude: Number(position.longitude),
+                        recorded_at: position.recorded_at
+                    }))
+                    .filter(position =>
+                        Number.isFinite(position.latitude) &&
+                        Number.isFinite(position.longitude) &&
+                        position.latitude >= -90 &&
+                        position.latitude <= 90 &&
+                        position.longitude >= -180 &&
+                        position.longitude <= 180
+                    )
+                    .reverse();
+
+                if (positions.length === 0) {
+                    message.textContent = "There are no GPS positions to export.";
+                    return;
+                }
+
+                let content;
+                let mimeType;
+                let extension;
+
+                const safeAgentCode = request.agentCode.replace(
+                    /[^a-zA-Z0-9_-]/g,
+                    "_"
+                );
+
+                if (format === "gpx") {
+                    const escapeXml = value => String(value).replace(
+                        /[<>&'"]/g,
+                        character => ({
+                            "<": "&lt;",
+                            ">": "&gt;",
+                            "&": "&amp;",
+                            "'": "&apos;",
+                            '"': "&quot;"
+                        })[character]
+                    );
+
+                    const trackPoints = positions.map(position => {
+                        const date = new Date(position.recorded_at);
+                        const timeTag = Number.isNaN(date.getTime())
+                            ? ""
+                            : `<time>${date.toISOString()}</time>`;
+
+                        return `      <trkpt lat="${position.latitude}" lon="${position.longitude}">${timeTag}</trkpt>`;
+                    }).join("\n");
+
+                    content = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="GPS Agent Tracker" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>${escapeXml(request.agentCode)}</name>
+    <trkseg>
+${trackPoints}
+    </trkseg>
+  </trk>
+</gpx>`;
+
+                    mimeType = "application/gpx+xml;charset=utf-8";
+                    extension = "gpx";
+                } else if (format === "csv") {
+                    const csvCell = value =>
+                        `"${String(value ?? "").replace(/"/g, '""')}"`;
+
+                    const rows = [
+                        ["recorded_at", "latitude", "longitude"],
+                        ...positions.map(position => [
+                            position.recorded_at,
+                            position.latitude,
+                            position.longitude
+                        ])
+                    ];
+
+                    content = "\uFEFF" + rows
+                        .map(row => row.map(csvCell).join(","))
+                        .join("\r\n");
+
+                    mimeType = "text/csv;charset=utf-8";
+                    extension = "csv";
+                } else {
+                    throw new Error("Unsupported export format.");
+                }
+
+                const blob = new Blob([content], { type: mimeType });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+
+                link.href = url;
+                link.download = `gps-${safeAgentCode}-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`;
+
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+
+                URL.revokeObjectURL(url);
+
+                message.textContent =
+                    `Exported ${positions.length} GPS position(s) as ${extension.toUpperCase()}.`;
+
+            } catch (error) {
+                message.textContent = error.message || "GPS export failed.";
+                console.error("GPS export error:", error);
+            } finally {
+                gpxButton.disabled = false;
+                csvButton.disabled = false;
+            }
+        }
+
+        document.getElementById("exportGpxButton")
+            .addEventListener("click", () => exportGpsHistory("gpx"));
+
+        document.getElementById("exportCsvButton")
+            .addEventListener("click", () => exportGpsHistory("csv"));
+        document.getElementById("showRouteButton")
+            .addEventListener("click", showAgentRoute);
+
+        document.getElementById("clearRouteButton")
+            .addEventListener("click", () => {
+                historyLayer.clearLayers();
+                document.getElementById("historyMessage").textContent =
+                    "Route cleared. Select an agent to view GPS history.";
+            });
+        async function updateDashboard() {
+            if (!isAuthenticated) return;
+
+            const connection = document.getElementById("connection");
+            const agentContainer = document.getElementById("agents");
+
+            try {
+                const response = await fetch("/api/agents");
+
+                if (response.status === 401) {
+                    showLogin("Your administrator session expired. Please log in again.");
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error("Could not load agents");
+                }
+
+                const agents = await response.json();
+                populateHistoryAgentSelect(agents);
+
+                // Fetch every agent's latest GPS position concurrently.
+                const results = await Promise.all(
+                    agents.map(async (agent) => {
+                        try {
+                            const historyResponse = await fetch(
+                                `/api/agents/${encodeURIComponent(agent.agent_code)}/locations?limit=1`
+                            );
+
+                            if (!historyResponse.ok) {
+                                return { agent, position: null };
+                            }
+
+                            const history = await historyResponse.json();
+
+                            return {
+                                agent,
+                                position: history.length ? history[0] : null
+                            };
+                        } catch (error) {
+                            console.error(
+                                `GPS request failed for ${agent.agent_code}:`,
+                                error
+                            );
+
+                            return { agent, position: null };
+                        }
+                    })
+                );
+
+                let reportingCount = 0;
+                const activeIds = new Set();
+
+                agentContainer.innerHTML = "";
+
+                for (const result of results) {
+                    const { agent, position } = result;
+                    const status = getStatus(agent);
+
+                    if (status.className === "online") {
+                        reportingCount++;
+                    }
+
+                    const item = document.createElement("div");
+                    item.className = "agent";
+
+                    item.innerHTML = `
+                        <div class="agent-name">${escapeHtml(agent.name)}</div>
+                        <div class="agent-code">${escapeHtml(agent.agent_code)}</div>
+                        <div class="agent-status ${status.className}">
+                            ${status.label}
+                        </div>
+                    `;
+
+                    agentContainer.appendChild(item);
+
+                    if (!position) {
+                        continue;
+                    }
+
+                    const lat = Number(position.latitude);
+                    const lng = Number(position.longitude);
+
+                    if (
+                        !Number.isFinite(lat) ||
+                        !Number.isFinite(lng) ||
+                        lat < -90 ||
+                        lat > 90 ||
+                        lng < -180 ||
+                        lng > 180
+                    ) {
+                        continue;
+                    }
+
+                    activeIds.add(agent.id);
+
+                    const popup = `
+                        <strong>${escapeHtml(agent.name)}</strong><br>
+                        Agent code: ${escapeHtml(agent.agent_code)}<br>
+                        Status: ${status.label}<br>
+                        Latitude: ${lat}<br>
+                        Longitude: ${lng}<br>
+                        Accuracy: ${position.accuracy ?? "Unknown"} m<br>
+                        Speed: ${position.speed ?? "Unknown"}<br>
+                        Heading: ${position.heading ?? "Unknown"}°<br>
+                        Last GPS position: ${escapeHtml(formatPositionTime(position.recorded_at))}
+                    `;
+
+                    if (markers.has(agent.id)) {
+                        markers.get(agent.id)
+                            .setLatLng([lat, lng])
+                            .setPopupContent(popup);
+                    } else {
+                        const marker = L.marker([lat, lng])
+                            .addTo(map)
+                            .bindPopup(popup);
+
+                        markers.set(agent.id, marker);
+                    }
+                }
+
+                // Remove markers for agents without a valid latest position.
+                for (const [id, marker] of markers.entries()) {
+                    if (!activeIds.has(id)) {
+                        map.removeLayer(marker);
+                        markers.delete(id);
+                    }
+                }
+
+                document.getElementById("agentCount").textContent =
+                    agents.length;
+
+                document.getElementById("onlineCount").textContent =
+                    reportingCount;
+
+                if (agents.length === 0) {
+                    agentContainer.innerHTML =
+                        '<p class="empty">No agents registered yet.</p>';
+                }
+
+                connection.textContent =
+                    "● Connected · Updated " +
+                    new Date().toLocaleTimeString();
+
+                connection.style.color = "#86efac";
+
+            } catch (error) {
+                connection.textContent = "● Connection error";
+                connection.style.color = "#fca5a5";
+                console.error(error);
+            }
+        }
+        checkExistingSession();
+    </script>
+</body>
+</html>
