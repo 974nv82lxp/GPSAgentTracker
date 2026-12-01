@@ -10,3 +10,8 @@ backups/
 .snapshots/
 .vscode/
 *.backup-*
+data/simulator_agents.json
+
+# Private simulator credentials and generated runtime data
+data/
+logs/
