@@ -12,6 +12,8 @@ from app.database import Base, engine
 from app import models
 from app.routers.agents import router as agents_router
 from app.routers.auth import router as auth_router
+from app.routers.company_auth import router as company_auth_router
+from app.routers.company_agents import router as company_agents_router
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -70,6 +72,96 @@ def migrate_database():
             )
         )
 
+
+    # Add company ownership to existing agents without rebuilding the table.
+    agent_columns = {
+        column["name"]
+        for column in inspect(engine).get_columns("agents")
+    }
+
+    if "company_id" not in agent_columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE agents "
+                    "ADD COLUMN company_id INTEGER "
+                    "REFERENCES companies(id) ON DELETE RESTRICT"
+                )
+            )
+
+    # Create the ownership index and assign unassigned legacy agents.
+    # Existing company assignments are deliberately never overwritten.
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_agents_company_id "
+                "ON agents (company_id)"
+            )
+        )
+
+        connection.execute(
+            text(
+                """
+                INSERT INTO companies (name, slug, status, created_at)
+                SELECT
+                    'Legacy Company',
+                    'legacy-company',
+                    'active',
+                    CURRENT_TIMESTAMP
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM companies
+                    WHERE slug = 'legacy-company'
+                )
+                """
+            )
+        )
+
+        legacy_company = connection.execute(
+            text(
+                "SELECT id, name FROM companies "
+                "WHERE slug = 'legacy-company'"
+            )
+        ).fetchone()
+
+        if legacy_company is None:
+            raise RuntimeError("Legacy Company could not be created.")
+
+        if legacy_company.name != "Legacy Company":
+            raise RuntimeError(
+                "The legacy-company slug already belongs to another company."
+            )
+
+        connection.execute(
+            text(
+                "UPDATE agents SET company_id = :company_id "
+                "WHERE company_id IS NULL"
+            ),
+            {"company_id": legacy_company.id}
+        )
+
+        unassigned_agents = connection.execute(
+            text(
+                "SELECT COUNT(*) FROM agents WHERE company_id IS NULL"
+            )
+        ).scalar_one()
+
+        if unassigned_agents != 0:
+            raise RuntimeError(
+                f"{unassigned_agents} agents remain without a company."
+            )
+
+        foreign_key_violations = connection.execute(
+            text("PRAGMA foreign_key_check")
+        ).fetchall()
+
+        if foreign_key_violations:
+            raise RuntimeError(
+                "Foreign-key violations detected after company migration."
+            )
+
+    print("Legacy company ownership migration completed.")
+
     print("Database migration completed successfully.")
 
 @asynccontextmanager
@@ -97,6 +189,8 @@ app.add_middleware(
 
 app.include_router(agents_router)
 app.include_router(auth_router)
+app.include_router(company_auth_router)
+app.include_router(company_agents_router)
 
 app.mount(
     "/static",

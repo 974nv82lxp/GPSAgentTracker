@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     Float,
@@ -31,6 +32,16 @@ class Agent(Base):
     # SHA-256 hash of the device authentication token.
     # Nullable to support agents registered before authentication.
     device_token_hash = Column(String(64), nullable=True)
+
+    # Company ownership. Nullable during the initial tenant migration.
+    company_id = Column(
+        Integer,
+        ForeignKey("companies.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True
+    )
+
+    company = relationship("Company", back_populates="agents")
 
     locations = relationship(
         "Location",
@@ -111,6 +122,66 @@ class AdminSession(Base):
 
     # SHA-256 hash of the administrator's random session token.
     # The original token is never stored in the database.
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+
+    created_at = Column(Integer, nullable=False)
+    expires_at = Column(Integer, nullable=False, index=True)
+
+
+class Company(Base):
+    __tablename__ = "companies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(160), nullable=False)
+    slug = Column(String(80), unique=True, nullable=False, index=True)
+    status = Column(String(20), nullable=False, default="active")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+    users = relationship(
+        "CompanyUser",
+        back_populates="company",
+        cascade="all, delete-orphan"
+    )
+
+    agents = relationship(
+        "Agent",
+        back_populates="company"
+    )
+
+
+class CompanyUser(Base):
+    __tablename__ = "company_users"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    company_id = Column(
+        Integer,
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    email = Column(String(254), unique=True, nullable=False, index=True)
+    password_hash = Column(String(255), nullable=False)
+    role = Column(String(20), nullable=False, default="member")
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+    company = relationship("Company", back_populates="users")
+
+class CompanySession(Base):
+    __tablename__ = "company_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    company_user_id = Column(
+        Integer,
+        ForeignKey("company_users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    # Only the SHA-256 hash of the random session token is stored.
     token_hash = Column(String(64), unique=True, nullable=False, index=True)
 
     created_at = Column(Integer, nullable=False)
