@@ -10,6 +10,7 @@
         const messages = terminal.querySelector("#broadcastMessages");
         const footer = terminal.querySelector("#broadcastFooter");
         const pauseButton = terminal.querySelector("#broadcastPauseButton");
+        const soundButton = terminal.querySelector("#broadcastSoundButton");
         const clearButton = terminal.querySelector("#broadcastClearButton");
         const minimizeButton = terminal.querySelector("#broadcastMinimizeButton");
         const dragHandle = terminal.querySelector("#broadcastDragHandle");
@@ -38,7 +39,33 @@
         let paused = false;
         let count = 0;
         let authenticated = false;
+        let soundEnabled = false;
+        let audioContext = null;
 
+        function playNotificationSound() {
+            if (!soundEnabled || !audioContext) return;
+
+            if (audioContext.state === "suspended") {
+                audioContext.resume().catch(() => {});
+            }
+
+            const oscillator = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            const now = audioContext.currentTime;
+
+            oscillator.type = "sine";
+            oscillator.frequency.setValueAtTime(880, now);
+
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(0.035, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+
+            oscillator.connect(gain);
+            gain.connect(audioContext.destination);
+
+            oscillator.start(now);
+            oscillator.stop(now + 0.15);
+        }
         function render() {
             messages.replaceChildren();
 
@@ -94,30 +121,59 @@
         function broadcast() {
             if (!authenticated || paused || !agents.length) return;
 
-            const agent = agents[Math.floor(Math.random() * agents.length)];
-            const snippet = snippets[Math.floor(Math.random() * snippets.length)];
+            const senderIndex = Math.floor(Math.random() * agents.length);
+            const sender = agents[senderIndex];
 
-            const showDatabaseNotice = Math.random() < 0.45;
-            const databaseSlug = agent.code
-                .toLowerCase()
-                .replace(/[^a-z0-9-]+/g, "-")
-                .replace(/^-|-$/g, "") || "unknown";
+            const recipients = agents.filter(
+                (_, index) => index !== senderIndex
+            );
 
-            const databaseName = `agent_${databaseSlug}_records`;
-            const databaseUrl =
-                `https://${databaseSlug}.agent-db.example.invalid/records`;
+            const recipient = recipients.length
+                ? recipients[Math.floor(Math.random() * recipients.length)]
+                : null;
+
+            const target = recipient ? recipient.name : "FLEET CONTROL";
+
+            const conversations = [
+                `Hey ${target}, how is your assignment going?`,
+                `Just completed my checkpoint. Moving to the next location.`,
+                `Traffic is moving normally in my area.`,
+                `GPS signal is stable. Position monitoring is active.`,
+                `Battery status looks good. Continuing the assignment.`,
+                `Copy that. I am proceeding to the next checkpoint.`,
+                `I have completed my current route segment.`,
+                `Can you confirm that your connection is stable?`,
+                `Connection is stable here. All systems operational.`,
+                `I am checking the next assigned service area.`,
+                `Route looks clear. No delays to report.`,
+                `Acknowledged. I will keep monitoring my position.`,
+                `My latest simulated status is normal.`,
+                `Everything is running smoothly on my side.`,
+                `I am approaching the next checkpoint.`,
+                `Understood. Please keep the team updated.`,
+                `Checkpoint reached. Ready for the next assignment.`,
+                `I am available for another assignment.`,
+                `Signal check completed. No simulated issues detected.`,
+                `Thanks for the update. Continuing as planned.`
+            ];
+
+            const message = conversations[
+                Math.floor(Math.random() * conversations.length)
+            ];
 
             count++;
 
             history.push({
-                name: agent.name,
-                code: agent.code,
-                message: showDatabaseNotice
-                    ? `[SUSPICIOUS DATABASE REFERENCE — SIMULATED] ${databaseName}`
-                    : snippet,
-                url: showDatabaseNotice ? databaseUrl : null,
+                name: recipient
+                    ? `${sender.name} → ${recipient.name}`
+                    : sender.name,
+                code: sender.code,
+                message: `[SIMULATED CHAT] ${message}`,
+                url: null,
                 time: new Date().toLocaleTimeString()
             });
+
+            playNotificationSound();
 
             if (history.length > 50) history.shift();
 
@@ -180,6 +236,41 @@
             }
         });
 
+        soundButton.addEventListener("click", () => {
+            const AudioContextClass =
+                window.AudioContext || window.webkitAudioContext;
+
+            if (!AudioContextClass) {
+                soundButton.textContent = "Sound unavailable";
+                soundButton.disabled = true;
+                return;
+            }
+
+            if (!soundEnabled) {
+                try {
+                    if (!audioContext) {
+                        audioContext = new AudioContextClass();
+                    }
+
+                    audioContext.resume().catch(() => {});
+                    soundEnabled = true;
+                } catch (error) {
+                    soundEnabled = false;
+                    soundButton.textContent = "Sound OFF";
+                    return;
+                }
+            } else {
+                soundEnabled = false;
+            }
+
+            soundButton.textContent = soundEnabled ? "Sound ON" : "Sound OFF";
+            soundButton.setAttribute(
+                "aria-label",
+                soundEnabled
+                    ? "Turn notification sound off"
+                    : "Turn notification sound on"
+            );
+        });
         clearButton.addEventListener("click", () => {
             history = [];
             render();

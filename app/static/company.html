@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPS Agent Tracker - Company Portal</title>
+<style>
+:root {
+    color-scheme: dark;
+    --bg: #101827;
+    --panel: #172235;
+    --panel2: #202e43;
+    --border: #33445e;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --blue: #2563eb;
+    --green: #22c55e;
+    --red: #ef4444;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Arial, sans-serif;
+}
+header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 20px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+header h1 { margin: 0; font-size: 22px; }
+header p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+button {
+    border: 0;
+    border-radius: 7px;
+    padding: 10px 15px;
+    color: white;
+    background: var(--blue);
+    font-weight: bold;
+    cursor: pointer;
+}
+button:hover { filter: brightness(1.15); }
+button:disabled { opacity: .55; cursor: wait; }
+button.secondary { background: #475569; }
+button.danger { background: #991b1b; }
+main { max-width: 1500px; margin: auto; padding: 24px; }
+.panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 20px;
+    margin-bottom: 20px;
+    min-width: 0;
+}
+.panel h2 { margin: 0 0 16px; font-size: 17px; }
+.auth-layout {
+    max-width: 480px;
+    margin: 45px auto;
+}
+.auth-tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+.auth-tabs button { flex: 1; }
+form { display: grid; gap: 10px; }
+label { color: #cbd5e1; font-size: 13px; }
+input {
+    width: 100%;
+    padding: 11px;
+    border: 1px solid #475569;
+    border-radius: 6px;
+    background: #101827;
+    color: white;
+    font-size: 14px;
+}
+input:focus { outline: 2px solid #60a5fa; }
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.field { display: grid; gap: 6px; }
+.full { grid-column: 1 / -1; }
+.status {
+    padding: 11px 13px;
+    margin-bottom: 16px;
+    border-radius: 7px;
+    background: #243650;
+    color: #bfdbfe;
+    white-space: pre-wrap;
+}
+.status.error { background: #451a1a; color: #fecaca; }
+.status.success { background: #123524; color: #bbf7d0; }
+.hidden { display: none !important; }
+.topline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.muted { color: var(--muted); font-size: 13px; }
+.stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+}
+.stat {
+    background: linear-gradient(145deg, #243650, #1b293d);
+    border: 1px solid var(--border);
+    border-left: 3px solid #60a5fa;
+    border-radius: 9px;
+    padding: 17px;
+}
+.stat span { display: block; color: #aebed1; font-size: 12px; }
+.stat strong { display: block; font-size: 27px; margin-top: 9px; }
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td {
+    text-align: left;
+    padding: 11px 9px;
+    border-bottom: 1px solid #29364a;
+    white-space: nowrap;
+}
+th { color: #9ca3af; font-weight: 600; }
+.empty { color: var(--muted); padding: 18px 0; font-size: 13px; }
+.event-enter { color: #86efac; font-weight: bold; }
+.event-exit { color: #fca5a5; font-weight: bold; }
+.token-box {
+    padding: 15px;
+    border: 1px solid #b45309;
+    border-radius: 8px;
+    background: #422006;
+    margin-top: 14px;
+}
+.token-box code {
+    display: block;
+    overflow-wrap: anywhere;
+    margin: 10px 0;
+    color: #fde68a;
+}
+footer { color: var(--muted); text-align: center; padding: 20px; font-size: 12px; }
+@media (max-width: 800px) {
+    main { padding: 14px; }
+    .grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+    .stats { grid-template-columns: 1fr; }
+    .form-grid { grid-template-columns: 1fr; }
+    .full { grid-column: auto; }
+    header { padding: 16px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+    <div>
+        <h1>GPS Agent Tracker</h1>
+        <p>Company management portal</p>
+    </div>
+    <div id="headerAccount" class="hidden">
+        <span id="accountLabel" class="muted"></span>
+        <button id="refreshButton" class="secondary">Refresh</button>
+        <button id="logoutButton" class="danger">Logout</button>
+    </div>
+</header>
+
+<main>
+    <div id="statusMessage" class="status hidden" role="status"></div>
+
+    <section id="authPanel" class="panel auth-layout">
+        <h2>Company portal access</h2>
+        <div class="auth-tabs">
+            <button id="showLogin" type="button">Login</button>
+            <button id="showRegister" type="button" class="secondary">Register company</button>
+        </div>
+
+        <form id="loginForm">
+            <div class="field">
+                <label for="loginEmail">Email</label>
+                <input id="loginEmail" type="email" autocomplete="username" required>
+            </div>
+            <div class="field">
+                <label for="loginPassword">Password</label>
+                <input id="loginPassword" type="password" autocomplete="current-password" required>
+            </div>
+            <button type="submit">Login</button>
+        </form>
+
+        <form id="registerForm" class="hidden">
+            <div class="field">
+                <label for="companyName">Company name</label>
+                <input id="companyName" minlength="2" maxlength="120" required>
+            </div>
+            <div class="field">
+                <label for="registerEmail">Email</label>
+                <input id="registerEmail" type="email" autocomplete="username" required>
+            </div>
+            <div class="field">
+                <label for="registerPassword">Password (minimum 12 characters)</label>
+                <input id="registerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+            </div>
+            <button type="submit">Register company</button>
+        </form>
+        <p class="muted">Company accounts are separate from administrator accounts.</p>
+    </section>
+
+    <section id="dashboard" class="hidden">
+        <div class="panel topline">
+            <div>
+                <h2 id="companyHeading">Company dashboard</h2>
+                <div id="userDetails" class="muted"></div>
+            </div>
+            <div id="connectionStatus" class="muted">Connecting...</div>
+        </div>
+
+        <div class="stats">
+            <div class="stat"><span>Registered agents</span><strong id="agentCount">0</strong></div>
+            <div class="stat"><span>Reporting now (last 5 min)</span><strong id="reportingCount">0</strong></div>
+            <div class="stat"><span>Inactive agents</span><strong id="inactiveCount">0</strong></div>
+            <div class="stat"><span>Geofences</span><strong id="geofenceCount">0</strong></div>
+            <div class="stat"><span>Proximity events received</span><strong id="eventCount">0</strong></div>
+        </div>
+
+        <div class="grid">
+            <section class="panel">
+                <h2>Company agents</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Agent</th><th>Code</th><th>Status</th><th>Last seen</th></tr></thead>
+                        <tbody id="agentsBody"></tbody>
+                    </table>
+                </div>
+                <p id="agentsEmpty" class="empty">No agents found.</p>
+
+                <div id="agentCreatePanel" class="hidden">
+                    <h2>Register an agent</h2>
+                    <form id="agentForm">
+                        <div class="field">
+                            <label for="agentCode">Agent code</label>
+                            <input id="agentCode" minlength="3" maxlength="64" pattern="[A-Za-z0-9_-]+" required>
+                        </div>
+                        <div class="field">
+                            <label for="agentName">Agent name</label>
+                            <input id="agentName" maxlength="120" required>
+                        </div>
+                        <button type="submit">Register agent</button>
+                    </form>
+                    <div id="newTokenBox" class="token-box hidden">
+                        <strong>New device token — copy it now</strong>
+                        <p class="muted">This token is shown only once. Keep it private and configure the agent device with it.</p>
+                        <code id="newToken"></code>
+                        <button id="copyTokenButton" type="button">Copy token</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2>Geofences</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Name</th><th>Radius</th><th>Status</th></tr></thead>
+                        <tbody id="geofencesBody"></tbody>
+                    </table>
+                </div>
+                <p id="geofencesEmpty" class="empty">No geofences found.</p>
+
+                <div id="geofenceCreatePanel" class="hidden">
+                    <h2>Create geofence</h2>
+                    <form id="geofenceForm">
+                        <div class="field">
+                            <label for="geofenceName">Name</label>
+                            <input id="geofenceName" maxlength="120" required>
+                        </div>
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="geoLatitude">Latitude</label>
+                                <input id="geoLatitude" type="number" min="-90" max="90" step="any" required>
+                            </div>
+                            <div class="field">
+                                <label for="geoLongitude">Longitude</label>
+                                <input id="geoLongitude" type="number" min="-180" max="180" step="any" required>
+                            </div>
+                            <div class="field full">
+                                <label for="geoRadius">Radius in meters (10–100000)</label>
+                                <input id="geoRadius" type="number" min="10" max="100000" value="100" required>
+                            </div>
+                        </div>
+                        <button type="submit">Create geofence</button>
+                    </form>
+                </div>
+            </section>
+        </div>
+
+        <section class="panel">
+            <div class="topline">
+                <h2>Agent proximity events</h2>
+                <span class="muted">Automatically checks for new events</span>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Event</th><th>Agent 1</th><th>Agent 2</th><th>Distance</th><th>Recorded</th></tr></thead>
+                    <tbody id="proximityBody"></tbody>
+                </table>
+            </div>
+            <p id="proximityEmpty" class="empty">Waiting for proximity events.</p>
+        </section>
+
+        <section class="panel">
+            <h2>Geofence event history</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Event</th><th>Geofence ID</th><th>Agent ID</th><th>Recorded</th></tr></thead>
+                    <tbody id="geofenceEventsBody"></tbody>
+                </table>
+            </div>
+            <p id="geofenceEventsEmpty" class="empty">No geofence events found.</p>
+        </section>
+    </section>
+</main>
+
+<footer>GPS Agent Tracker · Company Portal</footer>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+
+let currentUser = null;
+let proximityCursor = 0;
+let proximityCount = 0;
+let pollTimer = null;
+let pollInProgress = false;
+
+function showStatus(message, type = "") {
+    const box = $("statusMessage");
+    box.textContent = message;
+    box.className = "status" + (type ? " " + type : "");
+    box.classList.remove("hidden");
+}
+
+function hideStatus() {
+    $("statusMessage").classList.add("hidden");
+}
+
+async function api(path, options = {}) {
+    const response = await fetch(path, {
+        credentials: "same-origin",
+        ...options,
+        headers: {
+            ...(options.body ? { "Content-Type": "application/json" } : {}),
+            ...(options.headers || {})
+        }
+    });
+
+    const text = await response.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; }
+    catch { data = { detail: text || "Unexpected server response." }; }
+
+    if (!response.ok) {
+        if (response.status === 401) {
+            stopPolling();
+            showAuth();
+        }
+        const detail = data.detail;
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail || response.statusText));
+    }
+    return data;
+}
+
+function addCell(row, value, className = "") {
+    const cell = document.createElement("td");
+    cell.textContent = value === null || value === undefined ? "—" : String(value);
+    if (className) cell.className = className;
+    row.appendChild(cell);
+}
+
+function formatDate(value) {
+    if (!value) return "Never";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+}
+
+function stopPolling() {
+    if (pollTimer !== null) clearInterval(pollTimer);
+    pollTimer = null;
+    pollInProgress = false;
+}
+
+function showAuth() {
+    stopPolling();
+    currentUser = null;
+    $("authPanel").classList.remove("hidden");
+    $("dashboard").classList.add("hidden");
+    $("headerAccount").classList.add("hidden");
+}
+
+function showDashboard() {
+    $("authPanel").classList.add("hidden");
+    $("dashboard").classList.remove("hidden");
+    $("headerAccount").classList.remove("hidden");
+}
+
+function setAuthMode(mode) {
+    $("loginForm").classList.toggle("hidden", mode !== "login");
+    $("registerForm").classList.toggle("hidden", mode !== "register");
+    $("showLogin").classList.toggle("secondary", mode !== "login");
+    $("showRegister").classList.toggle("secondary", mode !== "register");
+    hideStatus();
+}
+
+async function loadAgents() {
+    const agents = await api("/api/company/agents");
+    const body = $("agentsBody");
+    body.replaceChildren();
+
+    const now = Date.now();
+    const reportingThresholdMs = 5 * 60 * 1000;
+    let reportingCount = 0;
+
+    for (const agent of agents) {
+        const lastSeenMs = agent.last_seen
+            ? Date.parse(agent.last_seen)
+            : NaN;
+
+        const isReporting =
+            Number.isFinite(lastSeenMs) &&
+            lastSeenMs <= now &&
+            (now - lastSeenMs) <= reportingThresholdMs;
+
+        if (isReporting) reportingCount++;
+
+        const row = document.createElement("tr");
+        addCell(row, agent.name);
+        addCell(row, agent.agent_code);
+        addCell(row, isReporting ? "Reporting" : "Inactive");
+        addCell(row, formatDate(agent.last_seen));
+        body.appendChild(row);
+    }
+
+    $("agentCount").textContent = agents.length;
+    $("reportingCount").textContent = reportingCount;
+    $("inactiveCount").textContent = agents.length - reportingCount;
+    $("agentsEmpty").classList.toggle("hidden", agents.length > 0);
+}
+
+async function loadGeofences() {
+    const fences = await api("/api/company/geofences");
+    const body = $("geofencesBody");
+    body.replaceChildren();
+
+    for (const fence of fences) {
+        const row = document.createElement("tr");
+        addCell(row, fence.name);
+        addCell(row, fence.radius_meters + " m");
+        addCell(row, fence.is_active ? "Active" : "Inactive");
+        body.appendChild(row);
+    }
+    $("geofenceCount").textContent = fences.length;
+    $("geofencesEmpty").classList.toggle("hidden", fences.length > 0);
+}
+
+async function loadGeofenceEvents() {
+    const events = await api("/api/company/geofences/events?limit=100");
+    const body = $("geofenceEventsBody");
+    body.replaceChildren();
+
+    for (const event of events) {
+        const row = document.createElement("tr");
+        addCell(row, event.event_type, event.event_type === "ENTER" ? "event-enter" : "event-exit");
+        addCell(row, event.geofence_id);
+        addCell(row, event.agent_id);
+        addCell(row, formatDate(event.recorded_at));
+        body.appendChild(row);
+    }
+    $("geofenceEventsEmpty").classList.toggle("hidden", events.length > 0);
+}
+
+function appendProximityEvent(event) {
+    const body = $("proximityBody");
+    const row = document.createElement("tr");
+    addCell(row, event.event_type, event.event_type === "ENTER" ? "event-enter" : "event-exit");
+    addCell(row, event.agent_low_name + " (" + event.agent_low_code + ")");
+    addCell(row, event.agent_high_name + " (" + event.agent_high_code + ")");
+    addCell(row, Number(event.distance_meters).toFixed(1) + " m");
+    addCell(row, formatDate(event.recorded_at));
+    body.prepend(row);
+
+    while (body.children.length > 100) body.removeChild(body.lastChild);
+}
+
+async function pollProximityEvents() {
+    if (pollInProgress || !currentUser) return;
+    pollInProgress = true;
+
+    try {
+        const result = await api(
+            "/api/company/proximity/events?after_id=" + encodeURIComponent(proximityCursor) + "&limit=100"
+        );
+
+        for (const event of result) {
+            appendProximityEvent(event);
+            proximityCursor = Math.max(proximityCursor, Number(event.id));
+            proximityCount++;
+        }
+
+        $("eventCount").textContent = proximityCount;
+        $("proximityEmpty").classList.toggle("hidden", proximityCount > 0);
+        $("connectionStatus").textContent = "Live · Last checked " + new Date().toLocaleTimeString();
+    } catch (error) {
+        $("connectionStatus").textContent = "Connection issue";
+        showStatus("Could not refresh proximity events: " + error.message, "error");
+    } finally {
+        pollInProgress = false;
+    }
+}
+
+async function startDashboard() {
+    const result = await api("/api/company-auth/me");
+    currentUser = result;
+
+    $("companyHeading").textContent = result.company.name;
+    $("userDetails").textContent = result.user.email + " · Role: " + result.user.role;
+    $("accountLabel").textContent = result.company.name + " / " + result.user.email;
+
+    const canManage = ["owner", "admin"].includes(result.user.role);
+    $("agentCreatePanel").classList.toggle("hidden", !canManage);
+    $("geofenceCreatePanel").classList.toggle("hidden", !canManage);
+
+    showDashboard();
+    hideStatus();
+    $("connectionStatus").textContent = "Loading company data...";
+
+    await Promise.all([loadAgents(), loadGeofences(), loadGeofenceEvents()]);
+
+    const latest = await api("/api/company/proximity/events/latest-id");
+    proximityCursor = Number(latest.latest_id || 0);
+
+    $("connectionStatus").textContent = "Live monitoring active";
+    await pollProximityEvents();
+    stopPolling();
+    pollTimer = setInterval(pollProximityEvents, 5000);
+}
+
+$("showLogin").addEventListener("click", () => setAuthMode("login"));
+$("showRegister").addEventListener("click", () => setAuthMode("register"));
+
+$("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideStatus();
+    try {
+        await api("/api/company-auth/login", {
+            method: "POST",
+            body: JSON.stringify({
+                email: $("loginEmail").value,
+                password: $("loginPassword").value
+            })
+        });
+        await startDashboard();
+    } catch (error) {
+        showStatus(error.message, "error");
+    }
+});
+
+$("registerForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideStatus();
+    try {
+        await api("/api/company-auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+                company_name: $("companyName").value,
+                email: $("registerEmail").value,
+                password: $("registerPassword").value
+            })
+        });
+        await startDashboard();
+    } catch (error) {
+        showStatus(error.message, "error");
+    }
+});
+
+$("agentForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideStatus();
+    try {
+        const result = await api("/api/company/agents", {
+            method: "POST",
+            body: JSON.stringify({
+                agent_code: $("agentCode").value,
+                name: $("agentName").value
+            })
+        });
+
+        $("newToken").textContent = result.device_token;
+        $("newTokenBox").classList.remove("hidden");
+        $("agentForm").reset();
+        await loadAgents();
+        showStatus("Agent registered. Copy the device token now; it will not be shown again.", "success");
+    } catch (error) {
+        showStatus(error.message, "error");
+    }
+});
+
+$("copyTokenButton").addEventListener("click", async () => {
+    try {
+        await navigator.clipboard.writeText($("newToken").textContent);
+        showStatus("Device token copied to clipboard. Clear the clipboard after configuring the device.", "success");
+    } catch {
+        showStatus("Clipboard access failed. Select and copy the token manually.", "error");
+    }
+});
+
+$("geofenceForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideStatus();
+    try {
+        await api("/api/company/geofences", {
+            method: "POST",
+            body: JSON.stringify({
+                name: $("geofenceName").value,
+                latitude: Number($("geoLatitude").value),
+                longitude: Number($("geoLongitude").value),
+                radius_meters: Number($("geoRadius").value),
+                is_active: true
+            })
+        });
+        $("geofenceForm").reset();
+        $("geoRadius").value = "100";
+        await loadGeofences();
+        showStatus("Geofence created successfully.", "success");
+    } catch (error) {
+        showStatus(error.message, "error");
+    }
+});
+
+$("refreshButton").addEventListener("click", async () => {
+    try {
+        await Promise.all([loadAgents(), loadGeofences(), loadGeofenceEvents()]);
+        await pollProximityEvents();
+        showStatus("Company data refreshed.", "success");
+    } catch (error) {
+        showStatus(error.message, "error");
+    }
+});
+
+$("logoutButton").addEventListener("click", async () => {
+    try {
+        await api("/api/company-auth/logout", { method: "POST" });
+        showAuth();
+        setAuthMode("login");
+        showStatus("You have been logged out.", "success");
+    } catch (error) {
+        showStatus(error.message, "error");
+    }
+});
+
+(async function initialize() {
+    setAuthMode("login");
+    try {
+        await startDashboard();
+    } catch (error) {
+        showAuth();
+        if (!error.message.includes("401")) showStatus(error.message, "error");
+    }
+})();
+</script>
+</body>
+</html>

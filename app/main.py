@@ -14,6 +14,8 @@ from app.routers.agents import router as agents_router
 from app.routers.auth import router as auth_router
 from app.routers.company_auth import router as company_auth_router
 from app.routers.company_agents import router as company_agents_router
+from app.routers.geofences import router as geofences_router
+from app.routers.proximity import router as proximity_router
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -191,6 +193,8 @@ app.include_router(agents_router)
 app.include_router(auth_router)
 app.include_router(company_auth_router)
 app.include_router(company_agents_router)
+app.include_router(geofences_router)
+app.include_router(proximity_router)
 
 app.mount(
     "/static",
@@ -203,6 +207,10 @@ app.mount(
 async def home():
     return FileResponse(STATIC_DIRECTORY / "index.html")
 
+
+@app.get("/company", include_in_schema=False)
+async def company_page():
+    return FileResponse(STATIC_DIRECTORY / "company.html")
 
 @app.get("/device", include_in_schema=False)
 async def device_page():

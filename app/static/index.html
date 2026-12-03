@@ -669,7 +669,46 @@
                 height: 190px;
             }
         }
+        .agent-registration-toast {
+            position: fixed;
+            top: 22px;
+            right: 22px;
+            z-index: 10000;
+            width: min(360px, calc(100vw - 32px));
+            padding: 16px 18px;
+            background: #14532d;
+            color: #f0fdf4;
+            border: 1px solid #4ade80;
+            border-left: 5px solid #22c55e;
+            border-radius: 12px;
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+            font-size: 14px;
+            line-height: 1.5;
+            opacity: 0;
+            transform: translateY(-12px);
+            transition: opacity 180ms ease, transform 180ms ease;
+            pointer-events: none;
+        }
+
+        .agent-registration-toast.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .agent-registration-toast strong {
+            display: block;
+            margin-bottom: 4px;
+            color: #86efac;
+            font-size: 15px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .agent-registration-toast {
+                transition: none;
+            }
+        }
     </style>
+    <link rel="stylesheet" href="/static/dashboard-refresh.css">
 </head>
 
 <body>
@@ -837,6 +876,8 @@
             <strong>AGENT BROADCASTS · SIMULATED</strong>
             <div class="broadcast-controls">
                 <button id="broadcastPauseButton" type="button">Pause</button>
+                <button id="broadcastSoundButton" type="button"
+                        aria-label="Turn notification sound on">Sound OFF</button>
                 <button id="broadcastClearButton" type="button">Clear</button>
                 <button id="broadcastMinimizeButton" type="button"
                         aria-label="Minimize terminal">−</button>
@@ -853,7 +894,7 @@
     </section>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-    <script src="/static/agent-broadcast.js"></script>
+    <script src="/static/agent-broadcast.js?v=20261203-chat1"></script>
 
     <script>
         const map = L.map("map").setView([59.9139, 10.7522], 6);
@@ -1007,6 +1048,8 @@
 
         loginForm.addEventListener("submit", async (event) => {
             event.preventDefault();
+
+            prepareRegistrationAudio();
             loginMessage.textContent = "";
             loginButton.disabled = true;
             loginButton.textContent = "Logging in...";
@@ -1127,10 +1170,100 @@
             };
         }
 
+        let registrationAudioContext = null;
+        let registrationToastTimer = null;
+
+        function prepareRegistrationAudio() {
+            try {
+                const AudioContextClass =
+                    window.AudioContext || window.webkitAudioContext;
+
+                if (!AudioContextClass) {
+                    return;
+                }
+
+                if (!registrationAudioContext) {
+                    registrationAudioContext = new AudioContextClass();
+                }
+
+                if (registrationAudioContext.state === "suspended") {
+                    registrationAudioContext.resume().catch(() => {});
+                }
+            } catch (error) {
+                console.warn("Notification sound is unavailable:", error);
+            }
+        }
+
+        function playRegistrationSound() {
+            try {
+                const context = registrationAudioContext;
+
+                if (!context || context.state !== "running") {
+                    return;
+                }
+
+                const now = context.currentTime;
+
+                [660, 880].forEach((frequency, index) => {
+                    const oscillator = context.createOscillator();
+                    const gain = context.createGain();
+                    const start = now + index * 0.16;
+
+                    oscillator.type = "sine";
+                    oscillator.frequency.setValueAtTime(frequency, start);
+
+                    gain.gain.setValueAtTime(0.0001, start);
+                    gain.gain.exponentialRampToValueAtTime(0.12, start + 0.025);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.13);
+
+                    oscillator.connect(gain);
+                    gain.connect(context.destination);
+
+                    oscillator.start(start);
+                    oscillator.stop(start + 0.14);
+                });
+            } catch (error) {
+                console.warn("Could not play registration sound:", error);
+            }
+        }
+
+        function showAgentRegistrationToast(name, agentCode) {
+            let toast = document.getElementById("agentRegistrationToast");
+
+            if (!toast) {
+                toast = document.createElement("div");
+                toast.id = "agentRegistrationToast";
+                toast.className = "agent-registration-toast";
+                toast.setAttribute("role", "status");
+                toast.setAttribute("aria-live", "polite");
+                document.body.appendChild(toast);
+            }
+
+            const heading = document.createElement("strong");
+            heading.textContent = "✓ New agent registered!";
+
+            const details = document.createElement("div");
+            details.textContent = `${name} (${agentCode})`;
+
+            toast.replaceChildren(heading, details);
+            toast.classList.add("visible");
+
+            playRegistrationSound();
+
+            if (registrationToastTimer) {
+                clearTimeout(registrationToastTimer);
+            }
+
+            registrationToastTimer = setTimeout(() => {
+                toast.classList.remove("visible");
+            }, 5000);
+        }
         const registerForm = document.getElementById("registerAgentForm");
 
         registerForm.addEventListener("submit", async (event) => {
             event.preventDefault();
+
+            prepareRegistrationAudio();
 
             const button = document.getElementById("registerAgentButton");
             const message = document.getElementById("registerMessage");
@@ -1167,6 +1300,8 @@
                 }
 
                 message.style.color = "#86efac";
+
+                showAgentRegistrationToast(name, agentCode);
 
                 if (data.device_token) {
                     message.textContent =
@@ -1688,6 +1823,8 @@ ${trackPoints}
 
             event.preventDefault();
 
+            prepareRegistrationAudio();
+
             const agentCode = form.dataset.agentCode;
             const textarea = form.elements.message;
             const button = form.querySelector('button[type="submit"]');
@@ -1843,6 +1980,8 @@ ${trackPoints}
                     item.addEventListener("keydown", (event) => {
                         if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault();
+
+            prepareRegistrationAudio();
                             focusAgentOnMap(agent.id);
                         }
                     });

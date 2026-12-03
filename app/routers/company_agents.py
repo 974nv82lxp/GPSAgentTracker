@@ -10,8 +10,8 @@ from app.models import Agent, Location, Message, CompanyUser
 from app.routers.company_auth import (
     require_company_roles,
     require_company_user,
-    require_same_origin,
 )
+from app.security import require_same_origin
 from app.routers.agents import hash_device_token
 from app.schemas import (
     AgentCreate,
@@ -92,6 +92,40 @@ def register_company_agent(
             detail="An agent with this code already exists."
         )
 
+    return AgentRegistrationResponse.model_validate({
+        "id": agent.id,
+        "agent_code": agent.agent_code,
+        "name": agent.name,
+        "status": agent.status,
+        "created_at": agent.created_at,
+        "last_seen": agent.last_seen,
+        "device_token": device_token
+    })
+
+
+
+@router.post(
+    "/{agent_code}/rotate-token",
+    response_model=AgentRegistrationResponse
+)
+def rotate_company_agent_token(
+    agent_code: str,
+    origin_check: None = Depends(require_same_origin),
+    company_user: CompanyUser = Depends(
+        require_company_roles("owner", "admin")
+    ),
+    db: Session = Depends(get_db)
+):
+    agent = get_company_agent(agent_code, company_user, db)
+
+    # Generate a new token and store only its SHA-256 hash.
+    device_token = secrets.token_urlsafe(32)
+    agent.device_token_hash = hash_device_token(device_token)
+
+    db.commit()
+    db.refresh(agent)
+
+    # The plaintext token is returned only once.
     return AgentRegistrationResponse.model_validate({
         "id": agent.id,
         "agent_code": agent.agent_code,

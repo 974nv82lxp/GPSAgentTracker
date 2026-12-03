@@ -17,6 +17,11 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Agent, Location, Message
+from app.services.geofencing import (
+    MAX_GPS_ACCURACY_METERS,
+    record_geofence_transitions,
+)
+from app.services.proximity import record_proximity_transitions
 from app.routers.auth import require_admin
 from app.schemas import (
     AgentCreate,
@@ -202,6 +207,63 @@ def report_location(
             response.status_code = status.HTTP_200_OK
             return existing_location
 
+    # Find the latest previously stored reading, including inaccurate
+    # readings, so older uploads cannot generate stale transitions.
+    latest_location = (
+        db.query(Location)
+        .filter(Location.agent_id == agent.id)
+        .order_by(
+            Location.recorded_at.desc(),
+            Location.id.desc()
+        )
+        .first()
+    )
+
+    is_newer_reading = True
+
+    if latest_location is not None:
+        latest_recorded_at = latest_location.recorded_at
+
+        # SQLite may return timezone-naive datetimes.
+        if latest_recorded_at.tzinfo is None:
+            latest_recorded_at = latest_recorded_at.replace(
+                tzinfo=timezone.utc
+            )
+
+        is_newer_reading = recorded_at >= latest_recorded_at
+
+    previous_accurate_location = None
+
+    if (
+        agent.company_id is not None
+        and is_newer_reading
+        and (
+            payload.accuracy is None
+            or payload.accuracy <= MAX_GPS_ACCURACY_METERS
+        )
+    ):
+        # An inaccurate reading must not become the previous position
+        # used for the next geofence transition.
+        previous_accurate_location = (
+            db.query(Location)
+            .filter(
+                Location.agent_id == agent.id,
+                Location.recorded_at <= recorded_at,
+                (
+                    (Location.accuracy.is_(None))
+                    | (
+                        Location.accuracy
+                        <= MAX_GPS_ACCURACY_METERS
+                    )
+                )
+            )
+            .order_by(
+                Location.recorded_at.desc(),
+                Location.id.desc()
+            )
+            .first()
+        )
+
     location = Location(
         agent_id=agent.id,
         latitude=payload.latitude,
@@ -219,7 +281,28 @@ def report_location(
     db.add(location)
 
     try:
+        # Insert the location inside the current transaction so it receives
+        # an ID before geofence events are created.
+        db.flush()
+
+        if agent.company_id is not None and is_newer_reading:
+            record_geofence_transitions(
+                db=db,
+                agent=agent,
+                previous_location=previous_accurate_location,
+                location=location
+            )
+
+            record_proximity_transitions(
+                db=db,
+                agent=agent,
+                location=location,
+                now=now,
+            )
+
+        # Location, geofence and proximity events are committed together.
         db.commit()
+
     except IntegrityError:
         db.rollback()
 
@@ -239,7 +322,6 @@ def report_location(
     db.refresh(location)
 
     return location
-
 @router.get(
     "/{agent_code}/locations",
     response_model=list[LocationResponse]

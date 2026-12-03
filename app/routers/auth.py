@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import AdminSession
+from app.security import require_same_origin
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(dotenv_path=PROJECT_ROOT / ".env")
@@ -101,6 +102,7 @@ def require_admin(
 def login(
     payload: LoginRequest,
     response: Response,
+    origin_check: None = Depends(require_same_origin),
     db: Session = Depends(get_db)
 ):
     if not verify_admin_password(payload.password):
@@ -145,6 +147,7 @@ def login(
 def logout(
     request: Request,
     response: Response,
+    origin_check: None = Depends(require_same_origin),
     db: Session = Depends(get_db)
 ):
     token = request.cookies.get(COOKIE_NAME)

@@ -386,6 +386,78 @@ def test_location_history_rejects_reversed_date_range(test_environment):
 
     assert response.status_code == 422
 
+def test_admin_login_rejects_foreign_origin(test_environment):
+    client, SessionLocal = test_environment
+
+    response = client.post(
+        "/api/auth/login",
+        headers={"Origin": "https://attacker.example"},
+        json={"password": TEST_PASSWORD}
+    )
+
+    assert response.status_code == 403
+    assert COOKIE_NAME not in client.cookies
+
+    db = SessionLocal()
+    try:
+        assert db.query(AdminSession).count() == 0
+    finally:
+        db.close()
+
+
+def test_admin_login_rejects_cross_site_fetch(test_environment):
+    client, SessionLocal = test_environment
+
+    response = client.post(
+        "/api/auth/login",
+        headers={
+            "Origin": "http://testserver",
+            "Sec-Fetch-Site": "cross-site"
+        },
+        json={"password": TEST_PASSWORD}
+    )
+
+    assert response.status_code == 403
+
+    db = SessionLocal()
+    try:
+        assert db.query(AdminSession).count() == 0
+    finally:
+        db.close()
+
+
+def test_admin_logout_rejects_cross_origin_requests(test_environment):
+    client, _ = test_environment
+
+    login_response = login(client)
+    assert login_response.status_code == 200
+    assert client.get("/api/auth/me").status_code == 200
+
+    foreign_origin = client.post(
+        "/api/auth/logout",
+        headers={"Origin": "https://attacker.example"}
+    )
+    assert foreign_origin.status_code == 403
+    assert client.get("/api/auth/me").status_code == 200
+
+    cross_site = client.post(
+        "/api/auth/logout",
+        headers={
+            "Origin": "http://testserver",
+            "Sec-Fetch-Site": "cross-site"
+        }
+    )
+    assert cross_site.status_code == 403
+    assert client.get("/api/auth/me").status_code == 200
+
+    accepted = client.post(
+        "/api/auth/logout",
+        headers={"Origin": "http://testserver"}
+    )
+    assert accepted.status_code == 200
+    assert client.get("/api/auth/me").status_code == 401
+
+
 def test_admin_logout_invalidates_session(test_environment):
     client, _ = test_environment
 

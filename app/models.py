@@ -8,7 +8,8 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
-    Index
+    Index,
+    UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 
@@ -186,3 +187,209 @@ class CompanySession(Base):
 
     created_at = Column(Integer, nullable=False)
     expires_at = Column(Integer, nullable=False, index=True)
+
+class Geofence(Base):
+    __tablename__ = "geofences"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    company_id = Column(
+        Integer,
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    name = Column(String(120), nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    radius_meters = Column(Integer, nullable=False)
+
+    is_active = Column(Boolean, nullable=False, default=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now
+    )
+
+class GeofenceEvent(Base):
+    __tablename__ = "geofence_events"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "geofence_id",
+            "location_id",
+            name="uq_geofence_events_geofence_location"
+        ),
+        Index(
+            "ix_geofence_events_geofence_recorded",
+            "geofence_id",
+            "recorded_at"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    geofence_id = Column(
+        Integer,
+        ForeignKey("geofences.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    agent_id = Column(
+        Integer,
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    location_id = Column(
+        Integer,
+        ForeignKey("locations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    event_type = Column(String(10), nullable=False)
+
+    recorded_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now
+    )
+
+
+
+class ProximityPairState(Base):
+    __tablename__ = "proximity_pair_states"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "agent_low_id",
+            "agent_high_id",
+            name="uq_proximity_pair_agents"
+        ),
+        Index(
+            "ix_proximity_pair_company",
+            "company_id",
+            "is_nearby"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    company_id = Column(
+        Integer,
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    # Agent IDs are always stored in ascending order.
+    agent_low_id = Column(
+        Integer,
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    agent_high_id = Column(
+        Integer,
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    is_nearby = Column(Boolean, nullable=False, default=False)
+
+    distance_meters = Column(Float, nullable=False)
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now
+    )
+
+
+class ProximityEvent(Base):
+    __tablename__ = "proximity_events"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "agent_low_id",
+            "agent_high_id",
+            "location_id",
+            "event_type",
+            name="uq_proximity_event_pair_location_type"
+        ),
+        Index(
+            "ix_proximity_events_company_recorded",
+            "company_id",
+            "recorded_at"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    company_id = Column(
+        Integer,
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    agent_low_id = Column(
+        Integer,
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    agent_high_id = Column(
+        Integer,
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        nullable=False
+    )
+
+    trigger_agent_id = Column(
+        Integer,
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    location_id = Column(
+        Integer,
+        ForeignKey("locations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    event_type = Column(String(10), nullable=False)
+
+    distance_meters = Column(Float, nullable=False)
+
+    recorded_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now
+    )

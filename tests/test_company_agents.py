@@ -435,3 +435,223 @@ def test_company_agent_write_routes_enforce_same_origin(test_environment):
     assert accepted_message.status_code == 201
 
 
+
+
+
+def test_company_owner_can_rotate_device_token_and_old_token_is_rejected(
+    test_environment
+):
+    company_client, SessionLocal = test_environment
+    device_client = type(company_client)(company_client.app)
+
+    try:
+        registration = register_company(
+            company_client,
+            "Token Rotation Company",
+            "rotation@example.com",
+        )
+        assert registration.status_code == 201
+
+        assert login_company(
+            company_client,
+            "rotation@example.com",
+        ).status_code == 200
+
+        created = create_company_agent(company_client, "ROTATE-001")
+        assert created.status_code == 201
+
+        old_token = created.json()["device_token"]
+        agent_id = created.json()["id"]
+
+        first_upload = device_client.post(
+            "/api/agents/ROTATE-001/locations",
+            headers={"Authorization": f"Bearer {old_token}"},
+            json={
+                "client_request_id": "a1a1a1a1-1111-4111-8111-111111111111",
+                "latitude": 60.0,
+                "longitude": 11.0,
+            },
+        )
+        assert first_upload.status_code == 201
+
+        # A foreign Origin must be rejected.
+        rejected_rotation = company_client.post(
+            "/api/company/agents/ROTATE-001/rotate-token",
+            headers={"Origin": "https://attacker.example"},
+        )
+        assert rejected_rotation.status_code == 403
+
+        # The company owner can rotate the token.
+        rotated = company_client.post(
+            "/api/company/agents/ROTATE-001/rotate-token",
+        )
+        assert rotated.status_code == 200
+
+        data = rotated.json()
+        new_token = data["device_token"]
+
+        assert new_token
+        assert new_token != old_token
+        assert data["id"] == agent_id
+        assert data["agent_code"] == "ROTATE-001"
+        assert "device_token_hash" not in rotated.text
+
+        # The previous token must no longer authenticate.
+        old_token_upload = device_client.post(
+            "/api/agents/ROTATE-001/locations",
+            headers={"Authorization": f"Bearer {old_token}"},
+            json={
+                "client_request_id": "b2b2b2b2-2222-4222-8222-222222222222",
+                "latitude": 60.1,
+                "longitude": 11.1,
+            },
+        )
+        assert old_token_upload.status_code == 401
+
+        # The new token must authenticate successfully.
+        new_token_upload = device_client.post(
+            "/api/agents/ROTATE-001/locations",
+            headers={"Authorization": f"Bearer {new_token}"},
+            json={
+                "client_request_id": "c3c3c3c3-3333-4333-8333-333333333333",
+                "latitude": 60.2,
+                "longitude": 11.2,
+            },
+        )
+        assert new_token_upload.status_code == 201
+
+        db = SessionLocal()
+        try:
+            stored_agent = db.query(Agent).filter(
+                Agent.agent_code == "ROTATE-001"
+            ).one()
+
+            expected_hash = hashlib.sha256(
+                new_token.encode("utf-8")
+            ).hexdigest()
+
+            assert stored_agent.id == agent_id
+            assert stored_agent.device_token_hash == expected_hash
+            assert stored_agent.device_token_hash != new_token
+
+            # Rotation must not delete existing GPS history.
+            assert db.query(Location).filter(
+                Location.agent_id == agent_id
+            ).count() == 2
+        finally:
+            db.close()
+
+    finally:
+        device_client.close()
+
+
+def test_company_cannot_rotate_another_company_agent_token(test_environment):
+    client_a, _ = test_environment
+    client_b = type(client_a)(client_a.app)
+
+    try:
+        assert register_company(
+            client_a,
+            "Rotation Company Alpha",
+            "rotation-alpha@example.com",
+        ).status_code == 201
+
+        assert register_company(
+            client_b,
+            "Rotation Company Beta",
+            "rotation-beta@example.com",
+        ).status_code == 201
+
+        assert login_company(
+            client_a,
+            "rotation-alpha@example.com",
+        ).status_code == 200
+
+        assert login_company(
+            client_b,
+            "rotation-beta@example.com",
+        ).status_code == 200
+
+        created = create_company_agent(client_a, "ROTATE-ALPHA-001")
+        assert created.status_code == 201
+
+        rejected = client_b.post(
+            "/api/company/agents/ROTATE-ALPHA-001/rotate-token",
+        )
+
+        assert rejected.status_code == 404
+
+    finally:
+        client_b.close()
+
+
+def test_company_member_cannot_rotate_device_token(test_environment):
+    client, SessionLocal = test_environment
+
+    registration = register_company(
+        client,
+        "Rotation Member Company",
+        "rotation-member@example.com",
+    )
+    assert registration.status_code == 201
+
+    assert login_company(
+        client,
+        "rotation-member@example.com",
+    ).status_code == 200
+
+    created = create_company_agent(client, "ROTATE-MEMBER-001")
+    assert created.status_code == 201
+
+    db = SessionLocal()
+    try:
+        company_user = db.query(CompanyUser).filter(
+            CompanyUser.email == "rotation-member@example.com"
+        ).one()
+        company_user.role = "member"
+        db.commit()
+    finally:
+        db.close()
+
+    rejected = client.post(
+        "/api/company/agents/ROTATE-MEMBER-001/rotate-token",
+    )
+
+    assert rejected.status_code == 403
+
+
+def test_company_admin_can_rotate_device_token(test_environment):
+    client, SessionLocal = test_environment
+
+    registration = register_company(
+        client,
+        "Rotation Admin Company",
+        "rotation-admin@example.com",
+    )
+    assert registration.status_code == 201
+
+    assert login_company(
+        client,
+        "rotation-admin@example.com",
+    ).status_code == 200
+
+    created = create_company_agent(client, "ROTATE-ADMIN-001")
+    assert created.status_code == 201
+
+    db = SessionLocal()
+    try:
+        company_user = db.query(CompanyUser).filter(
+            CompanyUser.email == "rotation-admin@example.com"
+        ).one()
+        company_user.role = "admin"
+        db.commit()
+    finally:
+        db.close()
+
+    rotated = client.post(
+        "/api/company/agents/ROTATE-ADMIN-001/rotate-token",
+    )
+
+    assert rotated.status_code == 200
+    assert rotated.json()["device_token"]
+    assert rotated.json()["id"] == created.json()["id"]

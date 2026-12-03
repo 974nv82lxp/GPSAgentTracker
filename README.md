@@ -93,6 +93,40 @@ These use the reserved `.invalid` domain and are intentionally non-resolving dem
 
 They do not connect to actual databases or external malicious infrastructure.
 
+### Company Dashboard
+
+The company dashboard is available at `/company` after signing in.
+
+It provides an overview of:
+- Registered agents.
+- Agents reporting within the last five minutes.
+- Inactive agents.
+- Configured geofences.
+- Received proximity events.
+
+The dashboard also provides access to the company's agent list.
+
+### Geofencing
+
+Company users can create and manage geographic boundaries (geofences).
+
+- Configure a geofence centre and radius in metres.
+- Activate, update, and delete geofences.
+- Record `ENTER` and `EXIT` events as agents cross geofence boundaries.
+- Ignore GPS readings with accuracy worse than 100 metres.
+- Use the first accurate location to establish the agent's initial state; it does not itself generate an `ENTER` event.
+
+### Proximity Monitoring
+
+The proximity service detects when agents belonging to the same company move close to one another.
+
+- Default proximity radius: 5 metres.
+- Maximum accepted GPS accuracy: 20 metres.
+- Maximum GPS reading age: 60 seconds.
+- Record `ENTER` and `EXIT` transitions.
+- Ignore stale or inaccurate readings rather than generating false `EXIT` events.
+- Provide a company-scoped event feed with cursor-based retrieval.
+
 ### Security Features
 
 The application includes several security mechanisms, including:
@@ -143,14 +177,34 @@ GPSAgentTracker/
 │   │   ├── agents.py
 │   │   ├── auth.py
 │   │   ├── company_auth.py
-│   │   └── company_agents.py
+│   │   ├── company_agents.py
+│   │   ├── geofences.py
+│   │   └── proximity.py
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── geofencing.py
+│   │   └── proximity.py
+│   ├── security.py
 │   └── static/
 │       ├── agent-broadcast.js
+│       ├── company.html
+│       ├── dashboard-refresh.css
 │       ├── device.html
 │       ├── favicon.svg
 │       └── index.html
 ├── scripts/
+│   ├── gps_activity_monitor.py
+│   ├── GreenCodeWindow.ps1
+│   ├── provision_device_token.py
+│   ├── simulate_30_agents.py
+│   └── simulate_agents.py
 ├── tests/
+│   ├── conftest.py
+│   ├── test_api.py
+│   ├── test_company_agents.py
+│   ├── test_company_auth.py
+│   ├── test_geofences.py
+│   └── test_proximity.py
 ├── data/                  # Local database and runtime data
 ├── logs/                  # Local application logs
 ├── backups/               # Local backups
@@ -236,6 +290,7 @@ The current startup script binds to localhost and enables automatic reload for d
 | Interface | URL |
 |---|---|
 | Main dashboard | http://127.0.0.1:8000/ |
+| Company dashboard | http://127.0.0.1:8000/company |
 | Device interface | http://127.0.0.1:8000/device |
 | Interactive API documentation | http://127.0.0.1:8000/docs |
 | API health check | http://127.0.0.1:8000/api/health |
@@ -243,7 +298,7 @@ The current startup script binds to localhost and enables automatic reload for d
 
 ## API Overview
 
-The application exposes API routes for administrator authentication, company authentication, agent management, GPS submissions, and company-specific agent operations.
+The application exposes API routes for administrator and company authentication, agent management, GPS submissions, geofence management, and proximity monitoring.
 
 ### Company Authentication
 
@@ -276,8 +331,45 @@ Base path:
 | GET | `/api/company/agents/{agent_code}/locations` | Retrieve location history |
 | POST | `/api/company/agents/{agent_code}/messages` | Send an agent message |
 | GET | `/api/company/agents/{agent_code}/messages` | Retrieve agent messages |
+| POST | `/api/company/agents/{agent_code}/rotate-token` | Rotate an agent's device token |
 
 Company users are restricted to agents belonging to their company.
+
+### Geofence Management
+
+Base path:
+
+```text
+/api/company/geofences
+```
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/company/geofences` | Create a geofence |
+| GET | `/api/company/geofences` | List company geofences |
+| GET | `/api/company/geofences/events` | Retrieve geofence events |
+| GET | `/api/company/geofences/{geofence_id}` | Retrieve geofence details |
+| PATCH | `/api/company/geofences/{geofence_id}` | Update a geofence |
+| DELETE | `/api/company/geofences/{geofence_id}` | Delete a geofence |
+
+Geofence event retrieval supports a `limit` query parameter (1–500, default 100).
+
+### Proximity Monitoring
+
+Base path:
+
+```text
+/api/company/proximity
+```
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/company/proximity/events` | Retrieve proximity events |
+| GET | `/api/company/proximity/events/latest-id` | Retrieve the latest proximity event ID |
+
+The proximity event feed supports `after_id` for cursor-based retrieval and a `limit` query parameter (1–500, default 100).
+
+Both geofence and proximity endpoints require company authentication and return data scoped to the authenticated company.
 
 ### GPS Location Submission
 
